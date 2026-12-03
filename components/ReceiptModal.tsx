@@ -6,6 +6,7 @@ interface ReceiptModalProps {
     isOpen: boolean;
     onClose: () => void;
     data: {
+        receiptType?: 'installment' | 'av' | 'batch';
         amount: number;
         date: string;
         clientName: string;
@@ -19,6 +20,12 @@ interface ReceiptModalProps {
         fineType?: 'percent' | 'fixed';
         totalPaid: number;
         creditBalance?: number;
+        previousCredit?: number;
+        avPaidCount?: number;
+        avPaidInstallmentsLabel?: string;
+        batchInstallmentsLabel?: string;
+        batchDueDatesLabel?: string;
+        batchCount?: number;
         authenticationCode: string;
     };
 }
@@ -64,14 +71,26 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                     return;
                 }
 
-                const file = new File([blob], `comprovante_${data.contractId}_${data.installmentNumber}.png`, { type: 'image/png' });
+                const isAV = data.receiptType === 'av';
+                const isBatch = data.receiptType === 'batch';
+                const instFormatted = String(data.installmentNumber).padStart(2, '0');
+                const fileName = isAV
+                    ? `comprovante_av_${data.contractId}.png`
+                    : isBatch
+                        ? `comprovante_lote_${data.contractId}.png`
+                        : `comprovante_${data.contractId}_${instFormatted}.png`;
+                const file = new File([blob], fileName, { type: 'image/png' });
 
                 if (navigator.share) {
                     try {
                         await navigator.share({
                             files: [file],
-                            title: 'Comprovante de Pagamento',
-                            text: `Comprovante de pagamento - Parcela #${data.installmentNumber}`
+                            title: isAV ? 'Comprovante de Adiantamento (AV)' : 'Comprovante de Pagamento',
+                            text: isAV
+                                ? 'Comprovante de adiantamento (AV)'
+                                : isBatch
+                                    ? `Comprovante de pagamento - Parcelas ${data.batchInstallmentsLabel || ''}`
+                                    : `Comprovante de pagamento - Parcela ${instFormatted}`
                         });
                     } catch (error) {
                         console.log('Error sharing:', error);
@@ -79,7 +98,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                 } else {
                     const link = document.createElement('a');
                     link.href = canvas.toDataURL('image/png');
-                    link.download = `comprovante_${data.contractId}_${data.installmentNumber}.png`;
+                    link.download = fileName;
                     link.click();
                 }
                 setIsSharing(false);
@@ -94,7 +113,9 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
 
     if (!isOpen) return null;
 
-    const hasBreakdown = (data.interest && data.interest > 0) || (data.fine && data.fine > 0);
+    const isAV = data.receiptType === 'av';
+    const isBatch = data.receiptType === 'batch';
+    const hasBreakdown = !isAV && ((data.interest && data.interest > 0) || (data.fine && data.fine > 0));
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center sm:p-6">
@@ -117,7 +138,9 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                         
                         {/* Header: Confirmation badge + Amount */}
                         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-                            <div style={{ fontSize: '10px', fontWeight: 800, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.15em', marginBottom: '16px' }}>Comprovante de Pagamento</div>
+                            <div style={{ fontSize: '10px', fontWeight: 800, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.15em', marginBottom: '16px' }}>
+                                {isAV ? 'Comprovante de Adiantamento (AV)' : 'Comprovante de Pagamento'}
+                            </div>
                             <div style={{ fontSize: '32px', fontWeight: 900, color: '#111827', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
                                 R$ {data.totalPaid.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
@@ -139,14 +162,56 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                                 <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Contrato</span>
                                 <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>#{data.contractId}</span>
                             </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Parcela</span>
-                                <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>#{String(data.installmentNumber).padStart(2, '0')}</span>
-                            </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Vencimento</span>
-                                <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>{data.dueDate}</span>
-                            </div>
+                            {isAV ? (
+                                <>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Modalidade</span>
+                                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>Adiantamento (AV)</span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Parcelas Quitadas</span>
+                                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827', textAlign: 'right' }}>
+                                            {data.avPaidCount && data.avPaidCount > 0
+                                                ? (data.avPaidInstallmentsLabel || `${data.avPaidCount} parcela(s)`)
+                                                : 'Nenhuma (acumulado em crédito)'}
+                                        </span>
+                                    </div>
+                                    {(data.previousCredit || 0) > 0 && (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Crédito Anterior</span>
+                                            <span style={{ fontSize: '13px', fontWeight: 600, color: '#6B7280' }}>
+                                                R$ {data.previousCredit?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                        </div>
+                                    )}
+                                </>
+                            ) : isBatch ? (
+                                <>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                                        <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500, flexShrink: 0 }}>Parcelas</span>
+                                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827', textAlign: 'right' }}>
+                                            {data.batchInstallmentsLabel || `${data.batchCount || 0} parcelas`}
+                                        </span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                                        <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500, flexShrink: 0 }}>Vencimentos</span>
+                                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827', textAlign: 'right' }}>
+                                            {data.batchDueDatesLabel || data.dueDate}
+                                        </span>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Parcela</span>
+                                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>{String(data.installmentNumber).padStart(2, '0')}</span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Vencimento</span>
+                                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>{data.dueDate}</span>
+                                    </div>
+                                </>
+                            )}
                         </div>
 
                         {/* Value breakdown (only if there are extras) */}
@@ -170,7 +235,9 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                                     )}
                                     {(data.fine || 0) > 0 && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>Multa ({data.fineType === 'percent' ? '%' : 'Fixa'})</span>
+                                            <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 500 }}>
+                                                {isBatch ? 'Multas' : `Multa (${data.fineType === 'percent' ? '%' : 'Fixa'})`}
+                                            </span>
                                             <span style={{ fontSize: '13px', fontWeight: 600, color: '#EF4444' }}>
                                                 + R$ {data.fine?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </span>
@@ -181,7 +248,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
                         )}
 
                         {/* Credit Balance */}
-                        {data.creditBalance !== undefined && data.creditBalance > 0 && (
+                        {data.creditBalance !== undefined && (isAV || data.creditBalance > 0) && (
                             <>
                                 <div style={{ height: '1px', background: '#F3F4F6', margin: '0 0 16px' }}></div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>

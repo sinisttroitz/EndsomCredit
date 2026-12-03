@@ -62,13 +62,21 @@ export const Clients: React.FC<ClientsProps> = ({ onClientSelect, onEditClient, 
         if (!loading && clients.length > 0) {
             const lastId = sessionStorage.getItem('last_viewed_client_id');
             if (lastId) {
+                const matchedClient = clients.find(c => c.id === lastId);
+                if (matchedClient) {
+                    setSelectedClientDesktop(matchedClient);
+                }
                 const timer = setTimeout(() => {
-                    const el = document.getElementById(`client-${lastId}`);
-                    if (el) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const mobileEl = document.getElementById(`client-mobile-${lastId}`);
+                    const desktopEl = document.getElementById(`client-desktop-${lastId}`);
+                    const targetEl = [mobileEl, desktopEl].find(
+                        (el) => el && (el.offsetParent !== null || el.getBoundingClientRect().height > 0)
+                    );
+                    if (targetEl) {
+                        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }
                     sessionStorage.removeItem('last_viewed_client_id');
-                }, 120);
+                }, 150);
                 return () => clearTimeout(timer);
             }
         }
@@ -505,7 +513,7 @@ export const Clients: React.FC<ClientsProps> = ({ onClientSelect, onEditClient, 
                             const isLate = (client as any).isLate;
                             return (
                                 <div
-                                    id={`client-${client.id}`}
+                                    id={`client-mobile-${client.id}`}
                                     key={client.id}
                                     onClick={() => {
                                         sessionStorage.setItem('last_viewed_client_id', client.id);
@@ -645,7 +653,7 @@ export const Clients: React.FC<ClientsProps> = ({ onClientSelect, onEditClient, 
                                 <div className="space-y-3">
                                     {filteredClients.map((client) => (
                                         <div
-                                            id={`client-${client.id}`}
+                                            id={`client-desktop-${client.id}`}
                                             key={client.id}
                                             onClick={() => {
                                                 setSelectedClientDesktop(client);

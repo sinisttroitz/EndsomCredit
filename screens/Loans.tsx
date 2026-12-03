@@ -19,7 +19,21 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [isSearching, setIsSearching] = useState(false);
-    const [frequencyFilter, setFrequencyFilter] = useState<'all' | 'Diária' | 'Semanal' | 'Quinzenal' | 'Mensal'>('all');
+    const [frequencyFilter, setFrequencyFilter] = useState<'all' | 'Diária' | 'Semanal' | 'Quinzenal' | 'Mensal'>(() => {
+        try {
+            return (sessionStorage.getItem('last_loans_frequency') as any) || 'all';
+        } catch {
+            return 'all';
+        }
+    });
+    const handleFrequencyFilterChange = (newFreq: 'all' | 'Diária' | 'Semanal' | 'Quinzenal' | 'Mensal') => {
+        setFrequencyFilter(newFreq);
+        try {
+            sessionStorage.setItem('last_loans_frequency', newFreq);
+        } catch {
+            // ignore
+        }
+    };
     const [showReportModal, setShowReportModal] = useState(false);
 
     useEffect(() => {
@@ -31,12 +45,16 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
             const lastId = sessionStorage.getItem('last_viewed_loan_id');
             if (lastId) {
                 const timer = setTimeout(() => {
-                    const el = document.getElementById(`loan-${lastId}`);
-                    if (el) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const mobileEl = document.getElementById(`loan-mobile-${lastId}`);
+                    const desktopEl = document.getElementById(`loan-desktop-${lastId}`);
+                    const targetEl = [mobileEl, desktopEl].find(
+                        (el) => el && (el.offsetParent !== null || el.getBoundingClientRect().height > 0)
+                    );
+                    if (targetEl) {
+                        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }
                     sessionStorage.removeItem('last_viewed_loan_id');
-                }, 120);
+                }, 150);
                 return () => clearTimeout(timer);
             }
         }
@@ -328,7 +346,7 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
                         {(['all', 'Diária', 'Semanal', 'Quinzenal', 'Mensal'] as const).map((opt) => (
                             <button
                                 key={opt}
-                                onClick={() => setFrequencyFilter(opt)}
+                                onClick={() => handleFrequencyFilterChange(opt)}
                                 className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${frequencyFilter === opt
                                         ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
                                         : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
@@ -453,7 +471,7 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
 
                                     return (
                                         <tr
-                                            id={`loan-${loan.id}`}
+                                            id={`loan-desktop-${loan.id}`}
                                             key={loan.id}
                                             onClick={() => {
                                                 sessionStorage.setItem('last_viewed_loan_id', loan.id);
@@ -574,7 +592,7 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
 
                             return (
                                 <div
-                                    id={`loan-${loan.id}`}
+                                    id={`loan-mobile-${loan.id}`}
                                     key={loan.id}
                                     onClick={() => {
                                         sessionStorage.setItem('last_viewed_loan_id', loan.id);

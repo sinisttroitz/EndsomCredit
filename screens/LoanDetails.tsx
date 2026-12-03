@@ -45,7 +45,9 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
         remainingCredit: number,
         paidAmount: number,
         mensalAction?: 'credit_only' | 'renew' | 'full',
-        avInputAmount?: number
+        avInputAmount?: number,
+        enteredAmount?: number,
+        previousCredit?: number
     } | null>(null);
     const [showRenewConfirmModal, setShowRenewConfirmModal] = useState(false);
     const [renewConfirmData, setRenewConfirmData] = useState<{
@@ -328,12 +330,12 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
             setPendingPaymentRequests(prev => prev.filter(r => r.id !== request.id));
             setShowPaymentRequestModal(false);
             setSelectedPaymentRequest(null);
-            await fetchLoanData();
+            await fetchLoanData(true);
 
             setAlertModal({
                 open: true,
                 title: 'Pagamento Confirmado ✓',
-                message: `Parcela #${String(request.installment_number).padStart(2, '0')} no valor de R$ ${Number(request.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} foi confirmada e registrada com sucesso.`,
+                message: `Parcela ${String(request.installment_number).padStart(2, '0')} no valor de R$ ${Number(request.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} foi confirmada e registrada com sucesso.`,
             });
         } catch (e) {
             console.error(e);
@@ -451,11 +453,11 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
             // Identificar quais parcelas mais antigas tinham ficado para trás
             const skippedNumbers = targetNumbers.filter(n => !selectedInstallments.includes(n));
-            const skippedStr = skippedNumbers.map(n => `#${String(n).padStart(2, '0')}`).join(', ');
+            const skippedStr = skippedNumbers.map(n => String(n).padStart(2, '0')).join(', ');
 
             const rangeStr = targetNumbers.length === 1
-                ? `Parcela #${String(targetNumbers[0]).padStart(2, '0')}`
-                : `Parcelas #${String(targetNumbers[0]).padStart(2, '0')} a #${String(targetNumbers[targetNumbers.length - 1]).padStart(2, '0')}`;
+                ? `Parcela ${String(targetNumbers[0]).padStart(2, '0')}`
+                : `Parcelas ${String(targetNumbers[0]).padStart(2, '0')} a ${String(targetNumbers[targetNumbers.length - 1]).padStart(2, '0')}`;
 
             setConfirmationModal({
                 open: true,
@@ -465,8 +467,8 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
             });
         } else {
             const rangeStr = targetNumbers.length === 1
-                ? `parcela #${String(targetNumbers[0]).padStart(2, '0')}`
-                : `${count} parcelas (#${String(targetNumbers[0]).padStart(2, '0')} a #${String(targetNumbers[targetNumbers.length - 1]).padStart(2, '0')})`;
+                ? `parcela ${String(targetNumbers[0]).padStart(2, '0')}`
+                : `${count} parcelas (${String(targetNumbers[0]).padStart(2, '0')} a ${String(targetNumbers[targetNumbers.length - 1]).padStart(2, '0')})`;
 
             setConfirmationModal({
                 open: true,
@@ -543,9 +545,18 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                 }
             }
 
+            const selectedSorted = [...selectedInsts].sort((a, b) => a.number - b.number);
             setIsSelectionMode(false);
             setSelectedInstallments([]);
-            await fetchLoanData();
+            await fetchLoanData(true);
+
+            if (selectedSorted.length === 1) {
+                setReceiptData(buildInstallmentReceiptData(selectedSorted[0], new Date(nowISO)));
+                setShowReceiptImageModal(true);
+            } else if (selectedSorted.length > 1) {
+                setReceiptData(buildBatchReceiptData(selectedSorted, new Date(nowISO)));
+                setShowReceiptImageModal(true);
+            }
 
         } catch (error) {
             console.error(error);
@@ -606,7 +617,9 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                 remainingCredit: remaining,
                 paidAmount: paid,
                 mensalAction: action,
-                avInputAmount: avRequestedAmount
+                avInputAmount: avRequestedAmount,
+                enteredAmount: avRequestedAmount,
+                previousCredit: currentCredit
             });
             setShowAVConfirmModal(true);
             return;
@@ -645,7 +658,9 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
         setAvConfirmData({
             paidCount: avPaidCount,
             remainingCredit: totalAvailable,
-            paidAmount: paidAmount
+            paidAmount: paidAmount,
+            enteredAmount: avRequestedAmount,
+            previousCredit: currentCredit
         });
         setShowAVConfirmModal(true);
     };
@@ -672,7 +687,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                             loan_id: loan.id,
                             amount_paid: inputAmount,
                             principal_paid: 0,
-                            interest_paid: inputAmount,
+                            interest_paid: 0,
                             fine_paid: 0,
                             previous_balance: loan.balance,
                             new_balance: loan.balance
@@ -681,13 +696,10 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
                     setShowAVModal(false);
                     setAvAmount('');
-                    await fetchLoanData();
+                    await fetchLoanData(true);
 
-                    setAlertModal({
-                        open: true,
-                        title: 'Adiantamento Registrado!',
-                        message: `Adiantamento de R$ ${inputAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} registrado como saldo de crédito do cliente!`
-                    });
+                    setReceiptData(buildAVReceiptData(inputAmount, newCreditBalance, currentConfirm?.previousCredit || 0, 0));
+                    setShowReceiptImageModal(true);
                     return;
                 } else if (currentConfirm.mensalAction === 'renew') {
                     await executeMensalPayment('renew', newCreditBalance);
@@ -763,8 +775,8 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
             if (clientError) throw clientError;
 
-            // Record AV in loan_amortizations
-            const inputAv = currentConfirm?.avInputAmount || paidAmount;
+            // Record AV in loan_amortizations (including pure credit AVs that didn't close an installment)
+            const inputAv = currentConfirm?.enteredAmount ?? currentConfirm?.avInputAmount ?? paidAmount;
             if (inputAv > 0) {
                 await supabase.from('loan_amortizations').insert({
                     loan_id: loan.id,
@@ -779,7 +791,19 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
             setShowAVModal(false);
             setAvAmount('');
-            await fetchLoanData();
+            await fetchLoanData(true);
+
+            const paidLabels = paidInsts.length > 0 ? formatInstallmentNumbers(paidInsts.map(i => i.number)) : '';
+            setReceiptData(
+                buildAVReceiptData(
+                    currentConfirm?.enteredAmount ?? paidAmount,
+                    newCreditBalance,
+                    currentConfirm?.previousCredit || 0,
+                    paidInsts.length,
+                    paidLabels || undefined
+                )
+            );
+            setShowReceiptImageModal(true);
 
         } catch (error) {
             console.error(error);
@@ -1028,8 +1052,8 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
         }
     };
 
-    const fetchLoanData = async () => {
-        setLoading(true);
+    const fetchLoanData = async (silent = false) => {
+        if (!silent) setLoading(true);
         try {
             const { data, error } = await supabase
                 .from('loans')
@@ -1205,7 +1229,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
             setShowFineModal(false);
             setFineFixed('');
             setFineInstallment(null);
-            await fetchLoanData();
+            await fetchLoanData(true);
 
         } catch (error) {
             console.error("Error saving fine", error);
@@ -1248,7 +1272,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
             setShowFineModal(false);
             setFineFixed('');
             setFineInstallment(null);
-            await fetchLoanData();
+            await fetchLoanData(true);
         } catch (error) {
             console.error("Error removing fine:", error);
             setAlertModal({
@@ -1330,7 +1354,9 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
             }
 
             setShowSinglePaymentConfirmModal(false);
-            await fetchLoanData();
+            await fetchLoanData(true);
+            setReceiptData(buildInstallmentReceiptData(firstUnpaid, new Date(nowISO)));
+            setShowReceiptImageModal(true);
 
         } catch (error) {
             console.error(error);
@@ -1527,7 +1553,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
             }
 
             setShowMensalPaymentModal(false);
-            await fetchLoanData();
+            await fetchLoanData(true);
 
             if (type === 'renew') {
                 setAlertModal({
@@ -1586,7 +1612,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
             setShowAluguelPaymentModal(false);
             setAluguelPaymentMode('menu');
-            await fetchLoanData();
+            await fetchLoanData(true);
 
             setAlertModal({
                 open: true,
@@ -1649,7 +1675,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
             setShowAluguelPaymentModal(false);
             setAluguelPaymentMode('menu');
-            await fetchLoanData();
+            await fetchLoanData(true);
 
             setAlertModal({
                 open: true,
@@ -1668,6 +1694,88 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
         }
     };
 
+    const formatInstallmentNumbers = (nums: number[]): string => {
+        if (nums.length === 0) return '';
+        const sorted = [...nums].sort((a, b) => a - b);
+        if (sorted.length === 1) return String(sorted[0]).padStart(2, '0');
+        const isContiguous = sorted.every((num, idx) => idx === 0 || num === sorted[idx - 1] + 1);
+        if (isContiguous) {
+            return `${String(sorted[0]).padStart(2, '0')} a ${String(sorted[sorted.length - 1]).padStart(2, '0')} (${sorted.length} parcelas)`;
+        }
+        return sorted.map(n => String(n).padStart(2, '0')).join(', ');
+    };
+
+    const buildInstallmentReceiptData = (inst: Installment, paidDate: Date) => ({
+        receiptType: 'installment' as const,
+        amount: inst.value,
+        date: paidDate.toLocaleDateString('pt-BR'),
+        clientName: loan?.client?.name || 'Cliente',
+        contractId: loan?.id.substring(0, 6).toUpperCase() || '',
+        installmentNumber: inst.number,
+        dueDate: (inst.originalDate || inst.date).toLocaleDateString('pt-BR'),
+        status: 'paid',
+        originalValue: inst.originalValue,
+        interest: inst.accumulatedInterest,
+        fine: inst.fine?.fine_value,
+        fineType: inst.fine?.fine_type,
+        totalPaid: inst.value,
+        creditBalance: loan?.client?.credit_balance,
+        authenticationCode: Math.random().toString(36).substring(2, 15).toUpperCase().match(/.{1,4}/g)?.join('-') || 'AUTH-CODE'
+    });
+
+    const buildBatchReceiptData = (insts: Installment[], paidDate: Date) => {
+        const sorted = [...insts].sort((a, b) => a.number - b.number);
+        const totalPaid = sorted.reduce((acc, i) => acc + i.value, 0);
+        const originalValue = sorted.reduce((acc, i) => acc + i.originalValue, 0);
+        const interest = sorted.reduce((acc, i) => acc + (i.accumulatedInterest || 0), 0);
+        const fine = sorted.reduce((acc, i) => acc + (i.fine?.fine_value || 0), 0);
+        const firstDue = (sorted[0].originalDate || sorted[0].date).toLocaleDateString('pt-BR');
+        const lastDue = (sorted[sorted.length - 1].originalDate || sorted[sorted.length - 1].date).toLocaleDateString('pt-BR');
+
+        return {
+            receiptType: 'batch' as const,
+            amount: totalPaid,
+            date: paidDate.toLocaleDateString('pt-BR'),
+            clientName: loan?.client?.name || 'Cliente',
+            contractId: loan?.id.substring(0, 6).toUpperCase() || '',
+            installmentNumber: sorted[0].number,
+            dueDate: firstDue,
+            status: 'paid',
+            originalValue,
+            interest,
+            fine,
+            totalPaid,
+            creditBalance: loan?.client?.credit_balance,
+            batchCount: sorted.length,
+            batchInstallmentsLabel: formatInstallmentNumbers(sorted.map(i => i.number)),
+            batchDueDatesLabel: firstDue === lastDue ? firstDue : `${firstDue} a ${lastDue}`,
+            authenticationCode: Math.random().toString(36).substring(2, 15).toUpperCase().match(/.{1,4}/g)?.join('-') || 'AUTH-CODE'
+        };
+    };
+
+    const buildAVReceiptData = (
+        enteredAmount: number,
+        newCreditBalance: number,
+        previousCredit: number,
+        avPaidCount: number,
+        avPaidInstallmentsLabel?: string
+    ) => ({
+        receiptType: 'av' as const,
+        amount: enteredAmount,
+        date: new Date().toLocaleDateString('pt-BR'),
+        clientName: loan?.client?.name || 'Cliente',
+        contractId: loan?.id.substring(0, 6).toUpperCase() || '',
+        installmentNumber: 0,
+        dueDate: '',
+        status: 'paid',
+        totalPaid: enteredAmount,
+        creditBalance: newCreditBalance,
+        previousCredit,
+        avPaidCount,
+        avPaidInstallmentsLabel,
+        authenticationCode: Math.random().toString(36).substring(2, 15).toUpperCase().match(/.{1,4}/g)?.join('-') || 'AUTH-CODE'
+    });
+
     const handleGenerateReceipt = async (type: 'last' | 'full') => {
         if (!loan) return;
 
@@ -1683,30 +1791,21 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                 });
                 return;
             }
+            const storedMap = getStoredPaidDates(loan.id);
             const lastPaid = paidInstallments[paidInstallments.length - 1];
-            const stored = loan ? getStoredPaidDates(loan.id)[lastPaid.number] : null;
+            const stored = storedMap[lastPaid.number] || null;
             const today = new Date();
             const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate());
             const dueZero = new Date(lastPaid.date.getFullYear(), lastPaid.date.getMonth(), lastPaid.date.getDate());
             const realPaidDate: Date = lastPaid.paidAt || (stored ? new Date(stored) : (dueZero.getTime() > todayZero.getTime() ? today : lastPaid.date));
 
-            // Prepare data for Image Receipt
-            const data = {
-                amount: lastPaid.value,
-                date: realPaidDate.toLocaleDateString('pt-BR'),
-                clientName: loan.client?.name || 'Cliente',
-                contractId: loan.id.substring(0, 6).toUpperCase(),
-                installmentNumber: lastPaid.number,
-                dueDate: (lastPaid.originalDate || lastPaid.date).toLocaleDateString('pt-BR'),
-                status: 'paid',
-                originalValue: lastPaid.originalValue,
-                interest: lastPaid.accumulatedInterest,
-                fine: lastPaid.fine?.fine_value,
-                fineType: lastPaid.fine?.fine_type,
-                totalPaid: lastPaid.value,
-                creditBalance: loan.client?.credit_balance,
-                authenticationCode: Math.random().toString(36).substring(2, 15).toUpperCase().match(/.{1,4}/g)?.join('-') || 'AUTH-CODE'
-            };
+            const sameTimestampInsts = stored
+                ? paidInstallments.filter(inst => storedMap[inst.number] === stored)
+                : [];
+
+            const data = sameTimestampInsts.length > 1
+                ? buildBatchReceiptData(sameTimestampInsts, realPaidDate)
+                : buildInstallmentReceiptData(lastPaid, realPaidDate);
 
             setReceiptData(data);
             setShowReceiptModal(false);
@@ -1924,6 +2023,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
 
         const isImportRecord = !isMensal && !isAluguel && Math.abs(prevBal - totalDebt) < 1 && newBal > 0 && prinPaid > 0;
         const isCreditOnlyAV = Math.abs(prevBal - newBal) < 0.01 && prinPaid === 0 && intPaid === 0 && amt > 0;
+        const isMixedCreditAV = !isMensal && !isAluguel && prinPaid > 0 && Math.abs(amt - (prinPaid + intPaid)) > 0.01;
 
         if (isImportRecord) {
             const instVal = Number(loan.installment_value) || 1;
@@ -1941,6 +2041,15 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
             title = `AV de R$ ${amt.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Crédito em Haver)`;
             badge = 'Crédito Guardado';
             details = 'Adiantamento guardado como saldo de crédito do cliente para futuras parcelas.';
+        } else if (isMixedCreditAV) {
+            type = 'credit';
+            title = newBal <= 0.01
+                ? `AV de R$ ${amt.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Quitação c/ Crédito)`
+                : `AV de R$ ${amt.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Parcela + Crédito)`;
+            badge = 'AV / Crédito';
+            details = amt < (prinPaid + intPaid)
+                ? 'Adiantamento somado ao saldo de crédito anterior para quitar parcela(s).'
+                : 'Adiantamento utilizado para quitar parcela(s), gerando saldo de crédito restante.';
         } else if (newBal <= 0.01 && (prinPaid > 0 || amt >= prevBal)) {
             type = 'full';
             title = 'Quitação Total do Empréstimo';
@@ -2007,7 +2116,8 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                     date: paymentDate,
                     dateFormatted: paymentDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
                     type: 'installment',
-                    title: `Parcela #${String(inst.number).padStart(2, '0')} Paga`,
+                    installmentNumber: inst.number,
+                    title: `Parcela ${String(inst.number).padStart(2, '0')} Paga`,
                     badge: 'Parcela',
                     amount: inst.value,
                     interestPaid: 0,
@@ -2015,7 +2125,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                     finePaid: 0,
                     previousBalance: balBefore,
                     newBalance: balAfter,
-                    details: `Pagamento da parcela #${String(inst.number).padStart(2, '0')} confirmado no caixa.`
+                    details: `Pagamento da parcela ${String(inst.number).padStart(2, '0')} confirmado no caixa.`
                 });
             }
         });
@@ -2049,7 +2159,17 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
         });
     }
 
-    timelineEvents.sort((a, b) => b.date.getTime() - a.date.getTime());
+    timelineEvents.sort((a, b) => {
+        const diff = b.date.getTime() - a.date.getTime();
+        if (Math.abs(diff) >= 2000) return diff;
+        if (a.type === 'installment' && b.type === 'installment') {
+            return (b.installmentNumber || 0) - (a.installmentNumber || 0);
+        }
+        const priority = (t: string) => (t === 'full' ? 3 : t === 'credit' || t === 'amortization' ? 2 : t === 'installment' ? 1 : 0);
+        const pDiff = priority(b.type) - priority(a.type);
+        if (pDiff !== 0) return pDiff;
+        return diff;
+    });
 
     const renewalsCount = timelineEvents.filter(e => e.type === 'renew').length;
     const totalInterestFromEvents = timelineEvents.reduce((acc, e) => acc + (e.interestPaid || 0), 0) || (Number(loan?.total_interest_paid) || 0);
@@ -2259,7 +2379,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                                 className="w-full flex items-center justify-between bg-white dark:bg-gray-800 px-3 py-2.5 rounded-xl border border-amber-100 dark:border-amber-900 active:scale-[0.98] transition-all"
                                             >
                                                 <div className="flex items-center gap-2">
-                                                    <span className="text-xs font-bold text-gray-900 dark:text-white">Parcela #{String(req.installment_number).padStart(2, '0')}</span>
+                                                    <span className="text-xs font-bold text-gray-900 dark:text-white">Parcela {String(req.installment_number).padStart(2, '0')}</span>
                                                     <span className="text-[10px] text-gray-400">{new Date(req.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                                                 </div>
                                                 <div className="flex items-center gap-2">
@@ -2548,7 +2668,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
 
                                         <div className={`flex-1 flex justify-between items-center ${inst.status === 'future' && !isSelectionMode ? 'opacity-60' : ''}`}>
                                             <div>
-                                                <p className="text-sm font-bold text-primary dark:text-white">{isAluguel ? 'Diária' : 'Parcela'} #{String(inst.number).padStart(2, '0')}</p>
+                                                <p className="text-sm font-bold text-primary dark:text-white">{isAluguel ? 'Diária' : 'Parcela'} {String(inst.number).padStart(2, '0')}</p>
                                                 <p className="text-[10px] text-text-sub-light dark:text-text-sub-dark">
                                                     {inst.status === 'paid' ? `Paga` :
                                                         inst.status === 'late' ? `Vencido desde ${(inst.originalDate || inst.date).toLocaleDateString()}` :
@@ -3188,7 +3308,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                                         className="w-full flex items-center justify-between bg-white dark:bg-gray-800/90 px-4 py-3 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 hover:shadow-xs active:scale-[0.99] transition-all cursor-pointer"
                                                     >
                                                         <div className="flex items-center gap-3">
-                                                            <span className="text-xs font-black text-gray-900 dark:text-white">Parcela #{String(req.installment_number).padStart(2, '0')}</span>
+                                                            <span className="text-xs font-black text-gray-900 dark:text-white">Parcela {String(req.installment_number).padStart(2, '0')}</span>
                                                             <span className="text-[11px] text-gray-400">{new Date(req.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                                                         </div>
                                                         <div className="flex items-center gap-2">
@@ -3315,7 +3435,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                                     <div className="flex-1 flex justify-between items-center min-w-0">
                                                         <div>
                                                             <p className="text-sm font-black text-gray-900 dark:text-white">
-                                                                {isAluguel ? 'Diária' : 'Parcela'} #{String(inst.number).padStart(2, '0')}
+                                                                {isAluguel ? 'Diária' : 'Parcela'} {String(inst.number).padStart(2, '0')}
                                                             </p>
                                                             <p className="text-xs text-gray-400 dark:text-gray-400 mt-0.5">
                                                                 {inst.status === 'paid' ? `Quitada` :
@@ -4585,7 +4705,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
 
                         <div className="space-y-4">
                             <p className="text-sm text-gray-500">
-                                {fineInstallment.fine ? 'Editando' : 'Aplicando'} multa na parcela #{fineInstallment.number} de R$ {fineInstallment.originalValue?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || fineInstallment.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {fineInstallment.fine ? 'Editando' : 'Aplicando'} multa na parcela {String(fineInstallment.number).padStart(2, '0')} de R$ {fineInstallment.originalValue?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || fineInstallment.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </p>
 
                             <div>
@@ -4673,7 +4793,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                             <div className="flex justify-between items-start mb-4">
                                 <div>
                                     <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                                        Parcela #{String(inst.number).padStart(2, '0')}
+                                        Parcela {String(inst.number).padStart(2, '0')}
                                     </h3>
                                     <div className="mt-1">
                                         {inst.status === 'paid' ? (
@@ -4810,7 +4930,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                 {inst.status !== 'paid' && !isNextPending && pendingInsts.length > 0 && (
                                     <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200/50 dark:border-amber-800/40 rounded-xl text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
                                         <Info className="w-4 h-4 shrink-0" />
-                                        <span>A parcela #{String(pendingInsts[0].number).padStart(2, '0')} deve ser quitada antes desta.</span>
+                                        <span>A parcela {String(pendingInsts[0].number).padStart(2, '0')} deve ser quitada antes desta.</span>
                                     </div>
                                 )}
 
@@ -4818,23 +4938,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                 {inst.status === 'paid' && (
                                     <button
                                         onClick={() => {
-                                            const data = {
-                                                amount: inst.value,
-                                                date: paymentDate.toLocaleDateString('pt-BR'),
-                                                clientName: loan.client?.name || 'Cliente',
-                                                contractId: loan.id.substring(0, 6).toUpperCase(),
-                                                installmentNumber: inst.number,
-                                                dueDate: (inst.originalDate || inst.date).toLocaleDateString('pt-BR'),
-                                                status: 'paid',
-                                                originalValue: inst.originalValue,
-                                                interest: inst.accumulatedInterest,
-                                                fine: inst.fine?.fine_value,
-                                                fineType: inst.fine?.fine_type,
-                                                totalPaid: inst.value,
-                                                creditBalance: loan.client?.credit_balance,
-                                                authenticationCode: Math.random().toString(36).substring(2, 15).toUpperCase().match(/.{1,4}/g)?.join('-') || 'AUTH-CODE'
-                                            };
-                                            setReceiptData(data);
+                                            setReceiptData(buildInstallmentReceiptData(inst, paymentDate));
                                             setSelectedInstallmentForDetail(null);
                                             setShowReceiptImageModal(true);
                                         }}
@@ -4910,7 +5014,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                 </div>
                                 <div>
                                     <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                                        Parcela #{String(selectedPaymentRequest.installment_number).padStart(2, '0')}
+                                        Parcela {String(selectedPaymentRequest.installment_number).padStart(2, '0')}
                                     </p>
                                     <p className="text-[10px] text-amber-600">
                                         {selectedPaymentRequest.client_name || 'Cliente'} informou pagamento

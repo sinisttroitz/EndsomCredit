@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Search, DollarSign, TrendingUp, TrendingDown, Users, AlertTriangle, Bell, CheckCircle, X, ChevronRight, User, FileText, Calendar, HelpCircle, Plus, Award, ExternalLink, BarChart3, CalendarCheck, EyeOff, Eye, Clock, MessageCircle, Wallet, ArrowUpRight } from 'lucide-react';
+import { Search, DollarSign, TrendingUp, TrendingDown, Users, AlertTriangle, Bell, CheckCircle, X, ChevronRight, ChevronDown, User, FileText, Calendar, HelpCircle, Plus, Award, ExternalLink, BarChart3, CalendarCheck, EyeOff, Eye, Clock, MessageCircle, Wallet, ArrowUpRight } from 'lucide-react';
 import { openWhatsApp } from '../utils/whatsappUtils';
 import { supabase } from '../supabaseClient';
 import { Loan, Client, Profile as UserProfileData } from '../types';
@@ -26,6 +26,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
         totalLent: 0,
         totalReceived: 0,
         receivedToday: 0,
+        receivedThisMonth: 0,
+        receivedInCycle: 0,
         receivedFromPaidLoans: 0,
         receivedFromActiveLoans: 0,
         totalActiveClients: 0,
@@ -34,6 +36,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
         activeCount: 0,
         lateCount: 0,
         totalInterestReceived: 0,
+        cycleProfit: 0,
+        cycleYieldPct: 0,
         interestFromPaidLoans: 0,
         interestFromActiveCoveredLoans: 0,
         interestFromRenewals: 0,
@@ -41,8 +45,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
         todayChargesValue: 0,
         userEmail: '',
         userName: '',
-        monthlyLent: Array(12).fill(0),
-        monthlyReceived: Array(12).fill(0),
+        monthlyChart: [] as { key: string; name: string; isCurrent: boolean; lent: number; received: number }[],
         activeLoansCount: 0,
         paidLoansCount: 0,
         lateLoansCount: 0,
@@ -51,8 +54,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
         totalPrincipalOpen: 0,
         totalInterestPending: 0,
         totalToReceive: 0,
+        activeBalance: 0,
         portfolioYield: 0
     });
+    const [closings, setClosings] = useState<any[]>([]);
     const [performanceToggle, setPerformanceToggle] = useState<'Empréstado' | 'Recebidos'>('Empréstado');
     const [loading, setLoading] = useState(true);
     const [lateLoansList, setLateLoansList] = useState<any[]>([]);
@@ -226,9 +231,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
 
         const loanFines = allFines.filter(f => f.loan_id === loan.id);
         const installments = generateInstallments(loan, loanFines);
-        return installments
-            .filter(inst => inst.status === 'late')
-            .reduce((sum, inst) => sum + inst.value, 0);
+        const overdueInsts = installments.filter(inst => inst.status === 'late');
+        if (overdueInsts.length > 0) {
+            return overdueInsts.reduce((sum, inst) => sum + inst.value, 0);
+        }
+        return loan.status === 'late' ? (Number(loan.balance) || 0) : 0;
     };
 
     const fetchDashboardData = async () => {
@@ -286,24 +293,39 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
             let totalPrincipalOpen = 0;
             let totalInterestPending = 0;
             let totalToReceive = 0;
+            let activeBalance = 0;
             let activeContractualCapital = 0;
             let activeContractualInterest = 0;
-
-            const monthlyLent = Array(12).fill(0);
-            const monthlyReceived = Array(12).fill(0);
 
             const today = new Date();
             const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
+            const monthNamesShort = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+            const chartBuckets: { key: string; name: string; isCurrent: boolean; lent: number; received: number }[] = [];
+            const bucketMap = new Map<string, { key: string; name: string; isCurrent: boolean; lent: number; received: number }>();
+            for (let offset = -3; offset <= 3; offset++) {
+                const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+                const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                const bucket = {
+                    key,
+                    name: monthNamesShort[d.getMonth()],
+                    isCurrent: offset === 0,
+                    lent: 0,
+                    received: 0,
+                };
+                chartBuckets.push(bucket);
+                bucketMap.set(key, bucket);
+            }
+
             finalLoans?.forEach((loan: Loan) => {
                 const amount = Number(loan.amount);
-                let currentLoanInt = 0;
                 const balance = Number(loan.balance);
                 const installmentValue = Number(loan.installment_value) || 0;
                 const installments = Number(loan.installments) || 1;
+                const isAluguel = loan.frequency === 'Aluguel';
 
                 // Total Debt = Total Amount to be paid (Principal + Interest)
-                const totalDebt = installmentValue * installments;
+                const totalDebt = isAluguel ? amount : (installmentValue * installments);
 
                 totalCapital += amount;
 
@@ -343,47 +365,41 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     const loanFines = allFines.filter(f => f.loan_id === loan.id);
                     const totalPendingFines = loanFines.reduce((sum, f) => sum + (Number(f.fine_value) || 0), 0);
                     totalToReceive += (loanReceived + balance + totalPendingFines);
+                    activeBalance += (balance + totalPendingFines);
                 }
 
                 if (loan.created_at) {
-                    const month = new Date(loan.created_at).getMonth();
-                    monthlyLent[month] += amount;
-                    monthlyReceived[month] += loanReceived;
+                    const ld = new Date(loan.created_at);
+                    const lKey = `${ld.getFullYear()}-${String(ld.getMonth() + 1).padStart(2, '0')}`;
+                    const targetBucket = bucketMap.get(lKey);
+                    if (targetBucket) {
+                        targetBucket.lent += amount;
+                    }
                 }
 
-                // Interest Received: Apenas emprestimos quitados
+                // Lucro realizado unificado (alinhado com Reports.tsx)
+                const renewalsInt = Number(loan.total_interest_paid) || 0;
+                const exceededCapital = Math.max(0, loanReceived - amount);
+                const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
+                const currentLoanInt = renewalsInt + currentExceededProfit;
+
                 if (loan.status === 'paid') {
-                    // Soma tudo que foi recebido além do capital (ou os juros reportados no fallback se houver)
-                    if (loanReceived > amount) {
-                        currentLoanInt = (loanReceived - amount);
-                    } else {
-                        currentLoanInt = (Number(loan.total_interest_paid) || 0);
-                    }
                     interestFromPaidLoans += currentLoanInt;
                 } else {
-                    // Para empréstimos ativos, os juros renovados são o total_interest_paid
-                    const renewalsInt = Number(loan.total_interest_paid) || 0;
                     interestFromRenewals += renewalsInt;
-
-                    // Lucro que superou o capital (empréstimos ativos rodando com lucro)
-                    if (loanReceived > amount) {
-                        currentLoanInt = (loanReceived - amount);
-                        // Subtraímos o que já foi contado como renovação para não duplicar se for o caso
-                        interestFromActiveCoveredLoans += Math.max(0, currentLoanInt - renewalsInt);
-                    }
-
-                    // O lucro total desse empréstimo ativo é a soma das renovações + o excedente do capital
-                    currentLoanInt = renewalsInt + Math.max(0, (loanReceived > amount ? (loanReceived - amount) : 0) - renewalsInt);
+                    interestFromActiveCoveredLoans += currentExceededProfit;
                 }
                 totalInterestReceived += currentLoanInt;
 
-                // Capital breakdown (sync with Reports)
-                const isCapitalCovered = loan.status === 'paid' || (loanReceived >= amount && amount > 0);
-                if (isCapitalCovered) {
-                    totalPrincipalReceived += amount;
-                } else {
-                    totalPrincipalOpen += amount;
-                }
+                // Capital breakdown considerando amortização parcial já recuperada
+                const principalRecovered = loan.status === 'paid'
+                    ? amount
+                    : Math.min(amount, Math.max(0, loanReceived - renewalsInt));
+                const principalRemaining = loan.status === 'paid'
+                    ? 0
+                    : Math.max(0, amount - principalRecovered);
+                totalPrincipalReceived += principalRecovered;
+                totalPrincipalOpen += principalRemaining;
 
                 // Juros pendentes (ativos)
                 if (loan.status !== 'paid') {
@@ -425,20 +441,62 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                 ? (activeContractualInterest / activeContractualCapital) * 100
                 : (totalCapital > 0 ? ((totalInterestReceived + totalInterestPending) / totalCapital) * 100 : 0);
 
-            // Query loan_amortizations for received today
-            let receivedToday = 0;
+            // Fetch monthly_closings for current cycle calculations
+            let closingsList: any[] = [];
             try {
-                const todayStart = new Date();
-                todayStart.setHours(0, 0, 0, 0);
-                const { data: todayAmort } = await supabase
+                const { data: closingsData } = await supabase
+                    .from('monthly_closings')
+                    .select('*')
+                    .order('closing_date', { ascending: false });
+                if (closingsData) closingsList = closingsData;
+            } catch (err) {
+                console.warn("monthly_closings fetch skipped:", err);
+            }
+            setClosings(closingsList);
+
+            const latestClosing = closingsList.length > 0 ? closingsList[0] : null;
+            const baselineProfit = latestClosing ? (Number(latestClosing.cumulative_profit) || 0) : 0;
+            const cycleProfit = Math.max(0, totalInterestReceived - baselineProfit);
+            const cycleYieldPct = totalLent > 0 ? (cycleProfit / totalLent) * 100 : 0;
+
+            // Query loan_amortizations for received today, current month, current cycle and chart
+            let receivedToday = 0;
+            let receivedThisMonth = 0;
+            let receivedInCycle = 0;
+            try {
+                const nowDate = new Date();
+                const todayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 0, 0, 0, 0);
+                const monthStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1, 0, 0, 0, 0);
+                const chartStart = new Date(nowDate.getFullYear(), nowDate.getMonth() - 3, 1, 0, 0, 0, 0);
+                const cycleStartMs = latestClosing?.closing_date ? new Date(latestClosing.closing_date).getTime() : monthStart.getTime();
+                const queryFrom = new Date(Math.min(monthStart.getTime(), cycleStartMs, chartStart.getTime()));
+
+                const { data: amortRows } = await supabase
                     .from('loan_amortizations')
                     .select('amount_paid, created_at')
-                    .gte('created_at', todayStart.toISOString());
-                if (todayAmort) {
-                    receivedToday = todayAmort.reduce((acc, curr) => acc + (Number(curr.amount_paid) || 0), 0);
+                    .gte('created_at', queryFrom.toISOString());
+
+                if (amortRows) {
+                    amortRows.forEach((row: any) => {
+                        const val = Number(row.amount_paid) || 0;
+                        const ts = row.created_at ? new Date(row.created_at).getTime() : 0;
+                        if (ts >= todayStart.getTime()) receivedToday += val;
+                        if (ts >= monthStart.getTime()) receivedThisMonth += val;
+                        if (latestClosing?.closing_date ? ts > cycleStartMs : ts >= monthStart.getTime()) {
+                            receivedInCycle += val;
+                        }
+                        if (row.created_at) {
+                            const ad = new Date(row.created_at);
+                            const aKey = `${ad.getFullYear()}-${String(ad.getMonth() + 1).padStart(2, '0')}`;
+                            const targetBucket = bucketMap.get(aKey);
+                            if (targetBucket) {
+                                targetBucket.received += val;
+                            }
+                        }
+                    });
                 }
             } catch (err) {
-                console.error("Error fetching today amortizations", err);
+                console.error("Error fetching amortizations summary", err);
             }
 
             // Collect todayChargesList and enrich lateLoansList
@@ -489,6 +547,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                 totalLent,
                 totalReceived,
                 receivedToday,
+                receivedThisMonth,
+                receivedInCycle,
                 receivedFromPaidLoans,
                 receivedFromActiveLoans,
                 totalActiveClients: activeCount,
@@ -497,6 +557,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                 activeCount,
                 lateCount: lateClientIds.size,
                 totalInterestReceived,
+                cycleProfit,
+                cycleYieldPct,
                 interestFromPaidLoans,
                 interestFromActiveCoveredLoans,
                 interestFromRenewals,
@@ -504,8 +566,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                 todayChargesValue,
                 userEmail: user?.email || 'Admin',
                 userName: user?.user_metadata?.full_name || '',
-                monthlyLent,
-                monthlyReceived,
+                monthlyChart: chartBuckets,
                 activeLoansCount,
                 paidLoansCount,
                 lateLoansCount: lateLoans.length,
@@ -514,6 +575,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                 totalPrincipalOpen,
                 totalInterestPending,
                 totalToReceive,
+                activeBalance,
                 portfolioYield
             });
 
@@ -652,16 +714,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                                     <div className="flex items-center gap-1.5 mb-1.5 min-w-0">
                                         <span className="text-teal-100/70 text-[10px] font-bold uppercase tracking-wider shrink-0">Carteira Ativa</span>
                                         <span className="w-1 h-1 rounded-full bg-teal-100/40 shrink-0"></span>
-                                        <span className="text-teal-100/50 text-[10px] font-medium tracking-normal truncate">total a receber</span>
+                                        <span className="text-teal-100/50 text-[10px] font-medium tracking-normal truncate">falta receber</span>
                                     </div>
                                     <div className="flex items-center gap-1.5 min-w-0">
-                                        <span className="text-white text-[20px] xs:text-[23px] sm:text-[28px] font-manrope font-black tracking-tight leading-none whitespace-nowrap">
-                                            {hideValues ? 'R$ •••••••' : (loading ? '...' : `R$ ${summary.totalToReceive.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}
+                                        <span className="text-white text-[20px] xs:text-[23px] sm:text-[28px] font-manrope font-black tracking-tight leading-none whitespace-nowrap tabular-nums">
+                                            {hideValues ? 'R$ •••••••' : (loading ? '...' : `R$ ${summary.activeBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}
                                         </span>
                                         <button onClick={() => setHideValues(!hideValues)} className="text-teal-100/40 hover:text-white transition-colors shrink-0 p-1 -m-1">
                                             {hideValues ? <Eye className="w-4 h-4 sm:w-5 sm:h-5" /> : <EyeOff className="w-4 h-4 sm:w-5 sm:h-5" />}
                                         </button>
                                     </div>
+                                    <span className="text-teal-100/55 text-[10px] font-medium mt-1.5 tabular-nums truncate">
+                                        {hideValues ? 'Total contratual: R$ ••••' : `Total contratual: R$ ${summary.totalToReceive.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    </span>
                                 </div>
 
                                 {/* Conteúdo de Rentabilidade Integrado (Opção A) */}
@@ -768,32 +833,135 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
 
                 {/* Cards de Métricas Individuais Ultra-Compactos (Lista de 1) */}
                 <div className="md:hidden space-y-2 mb-6">
-                    {/* Total Recebido */}
-                    <div
-                        onClick={() => setIsTotalReceivedExpanded(!isTotalReceivedExpanded)}
-                        className="bg-white dark:bg-card-dark p-3.5 rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm active:scale-[0.98] transition-all flex items-center justify-between"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="w-1.5 h-6 bg-[#5FB875] rounded-full opacity-60"></div>
-                            <span className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">Total recebido</span>
-                        </div>
-                        <span className="text-lg font-manrope font-black text-[#222222] dark:text-white">
-                            {hideValues ? 'R$ ••••' : (loading ? '...' : `R$ ${summary.totalReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}
-                        </span>
+                    {/* Recebido no Ciclo / Mês (Expansível) */}
+                    <div className="bg-white dark:bg-card-dark rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm overflow-hidden transition-all">
+                        <button
+                            type="button"
+                            onClick={() => setIsTotalReceivedExpanded(!isTotalReceivedExpanded)}
+                            className="w-full p-3.5 active:bg-gray-50 dark:active:bg-white/[0.02] transition-colors flex items-center justify-between text-left"
+                        >
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-1.5 h-6 bg-[#5FB875] rounded-full opacity-60 shrink-0"></div>
+                                <div className="flex flex-col leading-tight min-w-0">
+                                    <span className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
+                                        {closings.length > 0 ? 'Recebido no ciclo' : 'Recebido no mês'}
+                                    </span>
+                                    <span className="text-[10px] text-gray-400 font-medium mt-0.5 tabular-nums">
+                                        {hideValues ? 'Hoje: R$ ••••' : `Hoje: R$ ${summary.receivedToday.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-lg font-manrope font-black text-[#222222] dark:text-white tabular-nums">
+                                    {hideValues ? 'R$ ••••' : (loading ? '...' : `R$ ${summary.receivedInCycle.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}
+                                </span>
+                                <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isTotalReceivedExpanded ? 'rotate-180' : ''}`} />
+                            </div>
+                        </button>
+
+                        {isTotalReceivedExpanded && (
+                            <div className="border-t border-gray-100 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02] px-4 py-3 space-y-2 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-gray-500 dark:text-gray-400">Recebido hoje</span>
+                                    <span className="font-bold text-gray-900 dark:text-white tabular-nums">
+                                        {hideValues ? 'R$ ••••' : `R$ ${summary.receivedToday.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-gray-500 dark:text-gray-400">Mês atual (calendário)</span>
+                                    <span className="font-bold text-gray-900 dark:text-white tabular-nums">
+                                        {hideValues ? 'R$ ••••' : `R$ ${summary.receivedThisMonth.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    </span>
+                                </div>
+                                <div className="pt-2 border-t border-gray-200/60 dark:border-white/5 flex items-center justify-between">
+                                    <span className="text-gray-500 dark:text-gray-400 font-medium">Total acumulado histórico</span>
+                                    <span className="font-black text-gray-900 dark:text-white tabular-nums">
+                                        {hideValues ? 'R$ ••••' : `R$ ${summary.totalReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
-                    {/* Juros Recebidos */}
-                    <div
-                        onClick={() => setIsInterestReceivedExpanded(!isInterestReceivedExpanded)}
-                        className="bg-white dark:bg-card-dark p-3.5 rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm active:scale-[0.98] transition-all flex items-center justify-between"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="w-1.5 h-6 bg-[#05A4E8] rounded-full opacity-60"></div>
-                            <span className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">Juros recebidos</span>
-                        </div>
-                        <span className="text-lg font-manrope font-black text-[#222222] dark:text-white">
-                            {hideValues ? 'R$ ••••' : (loading ? '...' : `R$ ${summary.totalInterestReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}
-                        </span>
+                    {/* Lucro / Juros do Ciclo Atual (Expansível com histórico) */}
+                    <div className="bg-white dark:bg-card-dark rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm overflow-hidden transition-all">
+                        <button
+                            type="button"
+                            onClick={() => setIsInterestReceivedExpanded(!isInterestReceivedExpanded)}
+                            className="w-full p-3.5 active:bg-gray-50 dark:active:bg-white/[0.02] transition-colors flex items-center justify-between text-left"
+                        >
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-1.5 h-6 bg-[#05A4E8] rounded-full opacity-60 shrink-0"></div>
+                                <div className="flex flex-col leading-tight min-w-0">
+                                    <span className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
+                                        {closings.length > 0 ? 'Lucro do ciclo' : 'Juros recebidos'}
+                                    </span>
+                                    <span className="text-[10px] text-gray-400 font-medium mt-0.5 tabular-nums">
+                                        {summary.cycleYieldPct.toFixed(1)}% s/ capital
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-lg font-manrope font-black text-[#222222] dark:text-white tabular-nums">
+                                    {hideValues ? 'R$ ••••' : (loading ? '...' : `R$ ${summary.cycleProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}
+                                </span>
+                                <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isInterestReceivedExpanded ? 'rotate-180' : ''}`} />
+                            </div>
+                        </button>
+
+                        {isInterestReceivedExpanded && (
+                            <div className="border-t border-gray-100 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02] px-4 py-3 space-y-2.5 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Ciclos anteriores</span>
+                                    {closings.length > 0 && (
+                                        <span className="text-[10px] text-gray-400 tabular-nums">{closings.length} {closings.length === 1 ? 'fechamento' : 'fechamentos'}</span>
+                                    )}
+                                </div>
+
+                                {closings.length === 0 ? (
+                                    <p className="text-[11px] text-gray-400">Nenhum fechamento registrado ainda. O fechamento mensal pode ser feito pelo computador.</p>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {closings.map((c: any) => {
+                                            const cycProfit = Number(c.cycle_profit) || 0;
+                                            const capActive = Number(c.capital_active) || 0;
+                                            const pct = capActive > 0 ? (cycProfit / capActive) * 100 : 0;
+                                            const [yr, mo] = String(c.reference_month || '').split('-');
+                                            const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+                                            const label = yr && mo && monthNames[Number(mo) - 1]
+                                                ? `${monthNames[Number(mo) - 1]}/${yr}`
+                                                : c.reference_month;
+
+                                            return (
+                                                <div key={c.id} className="flex items-center justify-between">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="font-semibold text-gray-700 dark:text-gray-300">{label}</span>
+                                                        <span className="text-[10px] text-gray-400 tabular-nums">
+                                                            {c.closing_date ? new Date(c.closing_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-baseline gap-2 tabular-nums">
+                                                        <span className="font-bold text-gray-900 dark:text-white">
+                                                            {hideValues ? 'R$ ••••' : `R$ ${cycProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                                        </span>
+                                                        <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                            {pct.toFixed(1)}%
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+
+                                <div className="pt-2 border-t border-gray-200/60 dark:border-white/5 flex items-center justify-between">
+                                    <span className="text-gray-500 dark:text-gray-400 font-medium">Acumulado geral</span>
+                                    <span className="font-black text-gray-900 dark:text-white tabular-nums">
+                                        {hideValues ? 'R$ ••••' : `R$ ${summary.totalInterestReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Atrasados + Inadimplência (Side by Side) */}
@@ -857,12 +1025,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                             <div className="w-1.5 h-6 bg-[#7254A0] rounded-full opacity-60"></div>
                             <span className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">Clientes</span>
                         </div>
-                        <div className="flex items-baseline gap-1">
+                        <div className="flex items-baseline gap-2 tabular-nums">
                             <span className="text-lg font-manrope font-black text-[#7254A0]">
                                 {loading ? '..' : summary.totalClients}
                             </span>
-                            <span className="text-sm font-manrope font-black text-[#222222] dark:text-white">
-                                • {loading ? '..' : summary.lateCount}
+                            <span className="text-[11px] font-medium text-gray-400">
+                                {loading ? '' : `${summary.lateCount} em atraso`}
                             </span>
                         </div>
                     </div>
@@ -909,20 +1077,25 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     <h2 className="text-xl font-black text-[#222222] dark:text-white mb-2 tracking-tighter text-center w-full">Desempenho</h2>
 
                     {(() => {
-                        const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-                        const now = new Date();
-                        const currentMonthIdx = now.getMonth();
-                        const sequence = [];
-                        // Imagem tem 7 barras (3 passados, atual, 3 futuros)
-                        for (let i = 0; i < 7; i++) {
-                            let mIdx = (currentMonthIdx - 3 + i);
-                            while (mIdx < 0) mIdx += 12;
-                            mIdx = mIdx % 12;
-                            sequence.push({ name: months[mIdx], index: mIdx });
-                        }
+                        const sequence = summary.monthlyChart.length > 0
+                            ? summary.monthlyChart
+                            : (() => {
+                                const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+                                const now = new Date();
+                                return Array.from({ length: 7 }, (_, i) => {
+                                    const d = new Date(now.getFullYear(), now.getMonth() - 3 + i, 1);
+                                    return {
+                                        key: `${d.getFullYear()}-${d.getMonth()}`,
+                                        name: months[d.getMonth()],
+                                        isCurrent: i === 3,
+                                        lent: 0,
+                                        received: 0,
+                                    };
+                                });
+                            })();
 
-                        const maxValueEmprestado = Math.max(...sequence.map(m => summary.monthlyLent[m.index]), 1);
-                        const maxValueRecebido = Math.max(...sequence.map(m => summary.monthlyReceived[m.index]), 1);
+                        const maxValueEmprestado = Math.max(...sequence.map(m => m.lent), 1);
+                        const maxValueRecebido = Math.max(...sequence.map(m => m.received), 1);
 
                         return (
                             <div className="flex flex-col gap-10 mt-6 pt-2">
@@ -936,18 +1109,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                                         }}
                                     >
                                         {sequence.map((m) => {
-                                            const val = summary.monthlyLent[m.index];
+                                            const val = m.lent;
                                             const rawPct = (val / maxValueEmprestado) * 100;
-                                            const heightPct = Math.max(15, rawPct);
-                                            const isCurrent = m.index === currentMonthIdx;
-                                            const isActive = activeTooltip === `emp_${m.index}`;
+                                            const heightPct = val > 0 ? Math.max(15, rawPct) : 8;
+                                            const isCurrent = m.isCurrent;
+                                            const isActive = activeTooltip === `emp_${m.key}`;
 
                                             return (
                                                 <div
-                                                    key={`emp_${m.name}`}
+                                                    key={`emp_${m.key}`}
                                                     className="h-full flex flex-col items-center justify-end gap-2 shrink-0 relative cursor-pointer"
                                                     style={{ width: '12%' }}
-                                                    onClick={() => setActiveTooltip(isActive ? null : `emp_${m.index}`)}
+                                                    onClick={() => setActiveTooltip(isActive ? null : `emp_${m.key}`)}
                                                 >
                                                     {isActive && (
                                                         <div className="absolute bottom-[calc(100%-10px)] left-1/2 -translate-x-1/2 mb-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-2.5 py-1.5 rounded-xl text-[10px] font-manrope font-black shadow-2xl z-50 animate-in fade-in zoom-in slide-in-from-bottom-2 duration-200 whitespace-nowrap border border-white/10"
@@ -970,9 +1143,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                                     </div>
                                 </div>
 
-                                {/* Juros Recebidos */}
+                                {/* Total Recebido no Caixa */}
                                 <div className="flex flex-col relative pt-4">
-                                    <h3 className="text-[11px] font-black tracking-tight text-gray-800 dark:text-gray-200 mb-6 z-10 -ml-1">Juros Recebidos</h3>
+                                    <h3 className="text-[11px] font-black tracking-tight text-gray-800 dark:text-gray-200 mb-6 z-10 -ml-1">Total Recebido</h3>
                                     <div
                                         className="w-full h-[120px] flex items-end justify-between px-1 overflow-visible relative"
                                         onClick={(e) => {
@@ -980,18 +1153,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                                         }}
                                     >
                                         {sequence.map((m) => {
-                                            const val = summary.monthlyReceived[m.index];
+                                            const val = m.received;
                                             const rawPct = (val / maxValueRecebido) * 100;
-                                            const heightPct = Math.max(15, rawPct);
-                                            const isCurrent = m.index === currentMonthIdx;
-                                            const isActive = activeTooltip === `rec_${m.index}`;
+                                            const heightPct = val > 0 ? Math.max(15, rawPct) : 8;
+                                            const isCurrent = m.isCurrent;
+                                            const isActive = activeTooltip === `rec_${m.key}`;
 
                                             return (
                                                 <div
-                                                    key={`rec_${m.name}`}
+                                                    key={`rec_${m.key}`}
                                                     className="h-full flex flex-col items-center justify-end gap-2 shrink-0 relative cursor-pointer"
                                                     style={{ width: '12%' }}
-                                                    onClick={() => setActiveTooltip(isActive ? null : `rec_${m.index}`)}
+                                                    onClick={() => setActiveTooltip(isActive ? null : `rec_${m.key}`)}
                                                 >
                                                     {isActive && (
                                                         <div className="absolute bottom-[calc(100%-10px)] left-1/2 -translate-x-1/2 mb-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-2.5 py-1.5 rounded-xl text-[10px] font-manrope font-black shadow-2xl z-50 animate-in fade-in zoom-in slide-in-from-bottom-2 duration-200 whitespace-nowrap border border-white/10"
@@ -1024,7 +1197,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     <div className="flex items-center justify-center gap-4 mb-4 mt-2">
                         <div className="flex items-center gap-1">
                             <div className="w-1.5 h-1.5 rounded-full bg-[#3B5A9D]"></div>
-                            <span className="text-[10px] font-black uppercase tracking-tight">Ativos</span>
+                            <span className="text-[10px] font-black uppercase tracking-tight">Em dia</span>
                         </div>
                         <div className="flex items-center gap-1">
                             <div className="w-1.5 h-1.5 rounded-full bg-[#00A859]"></div>
@@ -1038,14 +1211,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
 
                     <div className="h-[240px] w-full relative">
                         {(() => {
-                            const total = summary.activeLoansCount + summary.paidLoansCount + summary.lateLoansCount;
+                            const onTimeLoansCount = Math.max(0, summary.activeLoansCount - summary.lateLoansCount);
+                            const total = onTimeLoansCount + summary.paidLoansCount + summary.lateLoansCount;
                             const validTotal = total > 0 ? total : 1;
-                            const activePct = Math.round((summary.activeLoansCount / validTotal) * 100);
+                            const activePct = Math.round((onTimeLoansCount / validTotal) * 100);
                             const paidPct = Math.round((summary.paidLoansCount / validTotal) * 100);
                             const latePct = Math.round((summary.lateLoansCount / validTotal) * 100);
 
                             const pieData = [
-                                { name: 'Ativos', value: summary.activeLoansCount, color: '#3B5A9D', pct: activePct },
+                                { name: 'Em dia', value: onTimeLoansCount, color: '#3B5A9D', pct: activePct },
                                 { name: 'Quitados', value: summary.paidLoansCount, color: '#00A859', pct: paidPct },
                                 { name: 'Atrasados', value: summary.lateLoansCount, color: '#E5222E', pct: latePct }
                             ].filter(d => d.value > 0);
