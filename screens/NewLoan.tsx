@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Search, Plus, Minus, Calendar, Check, AlertTriangle, DollarSign, TrendingUp, Layers } from 'lucide-react';
+import { ArrowLeft, Search, Plus, Minus, Check, AlertTriangle, DollarSign, TrendingUp, Layers } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { Client } from '../types';
 import { isNationalHoliday } from '../utils/loanUtils';
 import { matchesClientSearch } from '../utils/searchUtils';
+import { DatePicker } from '../components/DatePicker';
 
 interface NewLoanProps {
   onBack: () => void;
@@ -362,8 +363,6 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
                   </div>
                   {frequency === 'Aluguel' ? (
                     <p className="text-xl font-black text-gray-900 dark:text-white mt-1">Livre</p>
-                  ) : frequency === 'Mensal' ? (
-                    <p className="text-3xl font-black text-gray-900 dark:text-white">1</p>
                   ) : (
                     <div className="flex items-center gap-3">
                       <button onClick={() => setInstallments(Math.max(1, installments - 1))} className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:border-gray-300 active:scale-95 transition-all">
@@ -447,17 +446,7 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
                 {/* Due Date */}
                 <div className="bg-white dark:bg-[#111] rounded-2xl border border-gray-100 dark:border-gray-800 p-6 shadow-sm">
                   <h2 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.15em] mb-4">Primeiro Vencimento</h2>
-                  <div className="relative">
-                    <input
-                      className="w-full pl-4 pr-12 py-3.5 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-black/10 dark:focus:ring-white/10 outline-none transition-all font-bold text-gray-900 dark:text-white text-sm"
-                      type="date"
-                      value={dueDate}
-                      onChange={e => setDueDate(e.target.value)}
-                    />
-                    <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none">
-                      <Calendar className="w-4 h-4 text-gray-400" />
-                    </div>
-                  </div>
+                  <DatePicker value={dueDate} onChange={setDueDate} />
                 </div>
               </div>
             </div>
@@ -667,7 +656,7 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
                 </div>
 
                 {/* Installments */}
-                {(frequency !== 'Mensal' && frequency !== 'Aluguel') && (
+                {frequency !== 'Aluguel' && (
                   <div className="flex-1 bg-gray-50 dark:bg-gray-800/50 rounded-2xl p-4 border border-gray-100 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 transition-colors group">
                     <div className="flex items-center gap-1.5 mb-2">
                       <Layers className="w-3 h-3 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors" />
@@ -769,17 +758,11 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
             </div>
             <div>
               <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-2 block">Primeiro Vencimento</span>
-              <div className="relative">
-                <input
-                  className="w-full pl-4 pr-12 py-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 focus:ring-2 focus:ring-gray-900/10 dark:focus:ring-white/10 outline-none transition-all font-bold text-gray-900 dark:text-white"
-                  type="date"
-                  value={dueDate}
-                  onChange={e => setDueDate(e.target.value)}
-                />
-                <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none">
-                  <Calendar className="w-4 h-4 text-gray-400" />
-                </div>
-              </div>
+              <DatePicker
+                value={dueDate}
+                onChange={setDueDate}
+                buttonClassName="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 focus:ring-2 focus:ring-gray-900/10 dark:focus:ring-white/10 outline-none transition-all font-bold text-gray-900 dark:text-white flex items-center justify-between cursor-pointer"
+              />
             </div>
           </section>
 

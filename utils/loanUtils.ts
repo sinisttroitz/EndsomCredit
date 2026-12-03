@@ -256,7 +256,7 @@ export const generateInstallments = (loanData: Loan, fines: InstallmentFine[] = 
 
 export const isLoanEligibleForRenegotiation = (loan: Loan, fines: InstallmentFine[] = []): boolean => {
     if (!loan || loan.status === 'paid' || Number(loan.balance) <= 0) return false;
-    if (loan.frequency === 'Aluguel' || loan.frequency === 'Mensal') return false;
+    if (loan.frequency === 'Aluguel' || (loan.frequency === 'Mensal' && (loan.installments || 1) <= 1)) return false;
 
     const installments = generateInstallments(loan, fines);
     if (!installments || installments.length === 0) return false;

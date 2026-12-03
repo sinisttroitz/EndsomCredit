@@ -11,6 +11,7 @@ import { Amortization } from './Amortization';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { ExtractModal } from '../components/ExtractModal';
 
+
 interface LoanDetailsProps {
     loanId: string | null;
     onBack: () => void;
@@ -587,7 +588,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
         let totalAvailable = avRequestedAmount + currentCredit;
 
         // Suporte a AV no Mensal / Contratos de parcela única
-        const isMensalLoan = loan.frequency === 'Mensal' || (loan.frequency === 'Quinzenal' && (loan.installments || 1) <= 1);
+        const isMensalLoan = (loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1;
         if (isMensalLoan) {
             const principal = Number(loan.amount);
             const totalFines = fines.reduce((acc, curr) => acc + curr.fine_value, 0);
@@ -928,7 +929,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
         }
         setShowChargeOptionsModal(false);
 
-        if (loan?.frequency === 'Mensal') {
+        if (loan?.frequency === 'Mensal' && (loan.installments || 1) <= 1) {
             setShowPixTypeSelectionModal(true);
         } else {
             setShowPixModal(true);
@@ -1900,7 +1901,7 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
     }
 
     const isAluguel = loan.frequency === 'Aluguel';
-    const isMensal = loan.frequency === 'Mensal';
+    const isMensal = loan.frequency === 'Mensal' && (loan.installments || 1) <= 1;
     const totalDebt = isAluguel
         ? Number(loan.amount)
         : (loan.installment_value || 0) * (loan.installments || 1);
@@ -2310,6 +2311,16 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
         ? Number(loan.amount_paid)
         : totalPaid;
 
+    const contractInterestAmount = isAluguel
+        ? 0
+        : isMensal
+            ? originalAmount * ((Number(loan.interest_rate) || 0) / 100)
+            : Math.max(0, totalDebt - originalAmount);
+
+    const realizedInterestForCard = isAluguel
+        ? (Number(loan.total_interest_paid) || 0)
+        : Math.max(Number(loan.total_interest_paid) || 0, displayTotalPaid - originalAmount);
+
     // Para aluguel: agrupamento inteligente de diárias antigas (foco no que está pendente hoje)
     const paidAluguelList = isAluguel ? installmentsList.filter(i => i.status === 'paid') : [];
     const unpaidAluguelList = isAluguel ? installmentsList.filter(i => i.status !== 'paid') : [];
@@ -2518,11 +2529,18 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                             <p className="text-[10px] text-text-sub-light dark:text-text-sub-dark uppercase font-bold mb-1">
                                 {isAluguel ? 'Modalidade' : 'Taxa de Juros'}
                             </p>
-                            <p className="font-bold text-gray-900 dark:text-white">
-                                {isAluguel
-                                    ? 'Aluguel de Dinheiro'
-                                    : `${loan.interest_rate}% ${isMensal ? 'a.m.' : 'total'}`}
-                            </p>
+                            {isAluguel ? (
+                                <p className="font-bold text-gray-900 dark:text-white">Aluguel de Dinheiro</p>
+                            ) : (
+                                <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
+                                    <span className="font-bold text-gray-900 dark:text-white">
+                                        {loan.interest_rate}% {isMensal ? 'a.m.' : 'total'}
+                                    </span>
+                                    <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                        (R$ {contractInterestAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                    </span>
+                                </div>
+                            )}
                         </div>
                         <div
                             className={`bg-card-light dark:bg-card-dark p-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm ${loan.status === 'paid' ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors' : ''}`}
@@ -2532,20 +2550,39 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                 }
                             }}
                         >
-                            {loan.status === 'paid' ? (
+                            {isMensal ? (
+                                <>
+                                    <p className="text-[10px] text-text-sub-light dark:text-text-sub-dark uppercase font-bold mb-1 flex items-center justify-between gap-1">
+                                        <span>Juros Recebidos</span>
+                                        {renewalsCount > 0 && (
+                                            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                                {renewalsCount}x
+                                            </span>
+                                        )}
+                                    </p>
+                                    <p className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                        R$ {totalInterestFromEvents.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </p>
+                                    {loan.status !== 'paid' && (Number(loan.client?.credit_balance) || 0) > 0 && (
+                                        <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 mt-1 tabular-nums">
+                                            Crédito AV: R$ {(Number(loan.client?.credit_balance) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </p>
+                                    )}
+                                </>
+                            ) : loan.status === 'paid' ? (
                                 <>
                                     <p className="text-[10px] text-text-sub-light dark:text-text-sub-dark uppercase font-bold mb-1 flex items-center gap-1">
                                         Juros Pagos
                                         <ChevronRight className="w-3 h-3 opacity-50" />
                                     </p>
-                                    <p className="font-bold text-green-600 dark:text-green-400">
-                                        R$ {(Number(loan.total_interest_paid) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <p className="font-bold text-green-600 dark:text-green-400 tabular-nums">
+                                        R$ {realizedInterestForCard.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </p>
                                 </>
                             ) : (
                                 <>
                                     <p className="text-[10px] text-text-sub-light dark:text-text-sub-dark uppercase font-bold mb-1">Crédito Disponível</p>
-                                    <p className="font-bold text-blue-600 dark:text-blue-400">
+                                    <p className="font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                                         R$ {(Number(loan.client?.credit_balance) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </p>
                                 </>
@@ -2738,7 +2775,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                         onClick={() => {
                                             if (loan.frequency === 'Aluguel') {
                                                 setShowAluguelPaymentModal(true);
-                                            } else if (loan.frequency === 'Mensal' || (loan.frequency === 'Quinzenal' && (loan.installments || 1) <= 1)) {
+                                            } else if ((loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1) {
                                                 setShowMensalPaymentModal(true);
                                             } else {
                                                 setShowPaymentModal(true);
@@ -2756,7 +2793,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                     </button>
                                 )}
 
-                                {loan.status !== 'paid' && loan.frequency !== 'Mensal' && (loan.frequency !== 'Quinzenal' || (loan.installments || 1) > 1) && loan.frequency !== 'Aluguel' && (
+                                {loan.status !== 'paid' && ((loan.frequency !== 'Mensal' && loan.frequency !== 'Quinzenal') || (loan.installments || 1) > 1) && loan.frequency !== 'Aluguel' && (
                                     <button
                                         onClick={toggleSelectionMode}
                                         className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-100 dark:border-gray-700 shadow-sm transition-all active:scale-[0.96]"
@@ -2944,7 +2981,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                     onClick={() => {
                                         if (loan.frequency === 'Aluguel') {
                                             setShowAluguelPaymentModal(true);
-                                        } else if (loan.frequency === 'Mensal' || (loan.frequency === 'Quinzenal' && (loan.installments || 1) <= 1)) {
+                                        } else if ((loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1) {
                                             setShowMensalPaymentModal(true);
                                         } else {
                                             setShowPaymentModal(true);
@@ -3126,11 +3163,18 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                     <p className="text-[10px] text-gray-400 uppercase font-black tracking-wider mb-1">
                                         {isAluguel ? 'Modalidade' : 'Taxa de Juros'}
                                     </p>
-                                    <p className="text-base font-black text-gray-900 dark:text-white">
-                                        {isAluguel
-                                            ? 'Aluguel de Dinheiro'
-                                            : `${loan.interest_rate}% ${isMensal ? 'a.m.' : 'total'}`}
-                                    </p>
+                                    {isAluguel ? (
+                                        <p className="text-base font-black text-gray-900 dark:text-white">Aluguel de Dinheiro</p>
+                                    ) : (
+                                        <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
+                                            <span className="text-base font-black text-gray-900 dark:text-white">
+                                                {loan.interest_rate}% {isMensal ? 'a.m.' : 'total'}
+                                            </span>
+                                            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                                (R$ {contractInterestAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
                                 <div
                                     className={`bg-white dark:bg-card-dark p-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm ${loan.status === 'paid' ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors' : ''}`}
@@ -3145,14 +3189,19 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                             <p className="text-[10px] text-gray-400 uppercase font-black tracking-wider mb-1 flex items-center justify-between">
                                                 <span>Juros Recebidos</span>
                                                 {renewalsCount > 0 && (
-                                                    <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                    <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
                                                         {renewalsCount}x renovado
                                                     </span>
                                                 )}
                                             </p>
-                                            <p className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                                            <p className="text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                                                 R$ {totalInterestFromEvents.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </p>
+                                            {loan.status !== 'paid' && (Number(loan.client?.credit_balance) || 0) > 0 && (
+                                                <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 mt-1 tabular-nums">
+                                                    Crédito AV: R$ {(Number(loan.client?.credit_balance) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </p>
+                                            )}
                                         </>
                                     ) : loan.status === 'paid' ? (
                                         <>
@@ -3160,8 +3209,8 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                                 Juros Pagos
                                                 <ChevronRight className="w-3 h-3 opacity-50" />
                                             </p>
-                                            <p className="text-base font-black text-emerald-600 dark:text-emerald-400">
-                                                R$ {(Number(loan.total_interest_paid) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            <p className="text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                                R$ {realizedInterestForCard.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </p>
                                         </>
                                     ) : (
@@ -3184,7 +3233,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                             onClick={() => {
                                                 if (loan.frequency === 'Aluguel') {
                                                     setShowAluguelPaymentModal(true);
-                                                } else if (loan.frequency === 'Mensal' || (loan.frequency === 'Quinzenal' && (loan.installments || 1) <= 1)) {
+                                                } else if ((loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1) {
                                                     setShowMensalPaymentModal(true);
                                                 } else {
                                                     setShowPaymentModal(true);
@@ -3203,7 +3252,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                         </button>
                                     )}
 
-                                    {loan.status !== 'paid' && loan.frequency !== 'Mensal' && (loan.frequency !== 'Quinzenal' || (loan.installments || 1) > 1) && loan.frequency !== 'Aluguel' && (
+                                    {loan.status !== 'paid' && ((loan.frequency !== 'Mensal' && loan.frequency !== 'Quinzenal') || (loan.installments || 1) > 1) && loan.frequency !== 'Aluguel' && (
                                         <button
                                             onClick={toggleSelectionMode}
                                             className="w-full py-3 px-4 rounded-2xl bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs border border-gray-200 dark:border-gray-700 transition-all flex items-center justify-between active:scale-[0.99] cursor-pointer"

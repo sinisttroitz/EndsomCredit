@@ -278,7 +278,7 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
                         onClick={() => setShowReportModal(true)}
                         className="flex items-center gap-2 px-3.5 py-2 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/80 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-sm font-semibold rounded-xl transition-all shadow-xs active:scale-95 cursor-pointer"
                     >
-                        <Share2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Relatório WhatsApp
+                        <Share2 className="w-4 h-4 text-gray-500 dark:text-gray-400" /> Relatório WhatsApp
                     </button>
 
                     {onNewLoan && (
@@ -447,7 +447,7 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
                                     const installments = generateInstallments(loan, loan.installment_fines || []);
                                     const outstandingBalance = installments.reduce((acc, inst) => inst.status !== 'paid' ? acc + inst.value : acc, 0);
                                     const isAluguel = loan.frequency === 'Aluguel';
-                                    const isMensal = loan.frequency === 'Mensal';
+                                    const isMensal = loan.frequency === 'Mensal' && (loan.installments || 1) <= 1;
                                     const totalDebt = isAluguel ? Number(loan.amount) : (loan.installment_value || 0) * (loan.installments || 1);
                                     const paidAmount = isAluguel
                                         ? (Number(loan.total_interest_paid) || 0) + Math.max(0, Number(loan.amount) - Number(loan.balance))
@@ -564,7 +564,7 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
                             const installments = generateInstallments(loan, loan.installment_fines || []);
                             const outstandingBalance = installments.reduce((acc, inst) => inst.status !== 'paid' ? acc + inst.value : acc, 0);
                             const isAluguel = loan.frequency === 'Aluguel';
-                            const isMensal = loan.frequency === 'Mensal';
+                            const isMensal = loan.frequency === 'Mensal' && (loan.installments || 1) <= 1;
                             const totalDebt = isAluguel ? Number(loan.amount) : (loan.installment_value || 0) * (loan.installments || 1);
                             const paidAmount = isAluguel
                                 ? (Number(loan.total_interest_paid) || 0) + Math.max(0, Number(loan.amount) - Number(loan.balance))

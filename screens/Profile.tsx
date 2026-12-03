@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { LogOut, Edit2, MapPin, CreditCard, ChevronRight, Lock, Save, X, Loader2, Search, Download, FileText, Users, Crown, Clock, AlertTriangle, Bell, Plus, Trash2, Copy, Check, Star, Key, Building2, Eye, EyeOff } from 'lucide-react';
+import { LogOut, Edit2, MapPin, CreditCard, ChevronRight, Lock, Save, X, Loader2, Search, Download, FileText, Users, Crown, Clock, AlertTriangle, Bell, Plus, Trash2, Copy, Check, Star, Key, Building2, Eye, EyeOff, ArrowLeftRight } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { getSavedAccounts } from '../utils/accountSwitcher';
 import { UserSettings, PixKeyItem, Profile as UserProfileData } from '../types';
 import { maskSensitiveKey } from '../utils/pixValidationUtils';
 import { isMissingTableError, saveUserPixSettings } from '../utils/pixUtils';
@@ -9,6 +10,7 @@ import autoTable from 'jspdf-autotable';
 
 interface ProfileProps {
     onLogout: () => void;
+    onOpenAccountSwitcher?: () => void;
     onNavigate?: (view: any) => void;
     userEmail?: string;
     onAddPixKey?: () => void;
@@ -17,6 +19,7 @@ interface ProfileProps {
 
 export const Profile: React.FC<ProfileProps> = ({
     onLogout,
+    onOpenAccountSwitcher,
     userEmail,
     onNavigate,
     onAddPixKey,
@@ -951,6 +954,26 @@ export const Profile: React.FC<ProfileProps> = ({
                             </div>
                             <ChevronRight className="w-5 h-5 text-gray-300" />
                         </button>
+
+                        {onOpenAccountSwitcher && (
+                            <button
+                                onClick={onOpenAccountSwitcher}
+                                className="w-full bg-card-light dark:bg-card-dark rounded-2xl p-4 shadow-sm border border-gray-100 dark:border-gray-800 flex justify-between items-center group active:scale-[0.99] transition-transform mt-3"
+                            >
+                                <div className="flex items-center gap-4">
+                                    <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-600 dark:text-gray-300">
+                                        <ArrowLeftRight className="w-5 h-5" />
+                                    </div>
+                                    <div className="text-left">
+                                        <span className="font-semibold text-gray-800 dark:text-white block">Trocar de Conta</span>
+                                        <span className="text-[11px] text-gray-400">
+                                            {getSavedAccounts().length > 1 ? `${getSavedAccounts().length} contas conectadas` : 'Alternar ou adicionar conta'}
+                                        </span>
+                                    </div>
+                                </div>
+                                <ChevronRight className="w-5 h-5 text-gray-300" />
+                            </button>
+                        )}
                     </section>
 
                     <div className="text-center pt-4 pb-8">
@@ -970,6 +993,15 @@ export const Profile: React.FC<ProfileProps> = ({
                             <p className="text-sm font-medium text-gray-500 mt-1">Gerencie sua conta e preferências do sistema.</p>
                         </div>
                         <div className="flex gap-3">
+                            {onOpenAccountSwitcher && (
+                                <button
+                                    onClick={onOpenAccountSwitcher}
+                                    className="px-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-200 shadow-xs hover:bg-gray-50 dark:hover:bg-gray-700/80 transition-all flex items-center gap-2 cursor-pointer"
+                                >
+                                    <ArrowLeftRight className="w-4 h-4 text-gray-500" />
+                                    Trocar de Conta
+                                </button>
+                            )}
                             {userProfile?.is_admin && onNavigate && (
                                 <>
                                     <button onClick={() => onNavigate('admin-notifications')} className="px-5 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-2">

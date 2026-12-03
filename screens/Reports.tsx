@@ -197,13 +197,14 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
         });
     }, [loans]);
 
-    // Função única de cálculo de lucro (Regra: Recuperação de Capital + Juros/Renovações imediatos)
+    // Função única de cálculo de lucro (Regra: Parcelados só após quitação; Mensal 1x e Aluguel na renovação/diária)
     const calculateLoanProfitMetrics = (loan: any, allFines: any[]) => {
         const cap = Number(loan.amount) || 0;
         const bal = Number(loan.balance) || 0;
         const instVal = Number(loan.installment_value) || 0;
         const instCount = Number(loan.installments) || 1;
         const isAluguel = loan.frequency === 'Aluguel';
+        const isRotatingLoan = isAluguel || (loan.frequency === 'Mensal' && instCount <= 1);
         const totalDebt = isAluguel ? cap : (instVal * instCount);
         const renewalsInt = Number(loan.total_interest_paid) || 0;
 
@@ -219,19 +220,27 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             loanReceived += renewalsInt;
         }
 
-        const exceededCapital = Math.max(0, loanReceived - cap);
-        const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
-        const realizedProfit = renewalsInt + currentExceededProfit;
-
         const loanFinesValue = allFines
             .filter(f => f.loan_id === loan.id)
             .reduce((s, f) => s + (Number(f.fine_value) || 0), 0);
 
+        let realizedProfit = 0;
+        let currentExceededProfit = 0;
         let pendingProfit = 0;
-        if (loan.status !== 'paid') {
+
+        if (loan.status === 'paid') {
+            const exceededCapital = Math.max(0, loanReceived - cap);
+            currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
+            realizedProfit = renewalsInt + currentExceededProfit;
+        } else if (isRotatingLoan) {
+            realizedProfit = renewalsInt;
             const principalAlreadyPaid = Math.max(0, loanReceived - renewalsInt);
             const remainingPrincipal = Math.max(0, cap - principalAlreadyPaid);
             pendingProfit = Math.max(0, (bal + loanFinesValue) - remainingPrincipal);
+        } else {
+            // Parcelados ativos: lucro só é contabilizado após a quitação total do contrato
+            realizedProfit = 0;
+            pendingProfit = Math.max(0, (loanReceived + bal + loanFinesValue) - cap);
         }
 
         const contractTotal = totalDebt > 0 ? totalDebt : cap;
@@ -246,7 +255,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             bal,
             totalDebt,
             contractTotal,
-            renewalsInt,
+            renewalsInt: loan.status !== 'paid' && isRotatingLoan ? renewalsInt : 0,
             loanReceived,
             currentExceededProfit,
             realizedProfit,
@@ -1050,7 +1059,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                     <div className="flex gap-2">
                         <button
                             onClick={() => setShowReportModal(true)}
-                            className="p-2 bg-emerald-500/20 text-emerald-400 rounded-lg hover:bg-emerald-500/30 transition border border-emerald-500/30 active:scale-95"
+                            className="p-2 bg-white/10 rounded-lg hover:bg-white/20 text-white transition active:scale-95"
                             title="Relatório WhatsApp"
                         >
                             <Share2 className="w-5 h-5" />
@@ -1373,7 +1382,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                                             onClick={() => setShowReportModal(true)}
                                             className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-sm font-semibold rounded-xl transition-all shadow-xs active:scale-95 cursor-pointer"
                                         >
-                                            <Share2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Fechamento WhatsApp
+                                            <Share2 className="w-4 h-4 text-gray-500 dark:text-gray-400" /> Relatório WhatsApp
                                         </button>
                                         <button
                                             onClick={exportToExcel}
@@ -2011,7 +2020,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                                                                 {charge.clientName}
                                                             </p>
                                                             <p className="text-[11px] text-gray-400">
-                                                                {charge.frequency === 'Mensal' ? 'Juros do mês' : `Parcela ${charge.installmentNumber}/${charge.totalInstallments}`} • {charge.frequency}
+                                                                {(charge.frequency === 'Mensal' && (charge.totalInstallments || 1) <= 1) ? 'Juros do mês' : `Parcela ${charge.installmentNumber}/${charge.totalInstallments}`} • {charge.frequency}
                                                             </p>
                                                         </div>
                                                     </div>

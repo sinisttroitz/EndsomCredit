@@ -18,10 +18,11 @@ interface DashboardProps {
     onViewReports?: () => void;
     onViewNotifications?: () => void;
     onViewSubscription?: () => void;
+    onOpenAccountSwitcher?: () => void;
     userProfile?: UserProfileData | null;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSelect, onViewLateLoans, onViewClients, onViewInterestDetails, onViewCollectionCalendar, onViewReports, onViewNotifications, onViewSubscription, userProfile }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSelect, onViewLateLoans, onViewClients, onViewInterestDetails, onViewCollectionCalendar, onViewReports, onViewNotifications, onViewSubscription, onOpenAccountSwitcher, userProfile }) => {
     const [summary, setSummary] = useState({
         totalLent: 0,
         totalReceived: 0,
@@ -377,17 +378,28 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     }
                 }
 
-                // Lucro realizado unificado (alinhado com Reports.tsx)
+                // Lucro realizado unificado (Parcelados só após quitação; Mensal 1x e Aluguel na renovação/diária)
                 const renewalsInt = Number(loan.total_interest_paid) || 0;
-                const exceededCapital = Math.max(0, loanReceived - amount);
-                const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
-                const currentLoanInt = renewalsInt + currentExceededProfit;
+                const isRotatingLoan = isAluguel || (loan.frequency === 'Mensal' && installments <= 1);
+                const loanFinesValue = loan.status !== 'paid'
+                    ? allFines.filter(f => f.loan_id === loan.id).reduce((s, f) => s + (Number(f.fine_value) || 0), 0)
+                    : 0;
 
+                let currentLoanInt = 0;
                 if (loan.status === 'paid') {
+                    const exceededCapital = Math.max(0, loanReceived - amount);
+                    const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
+                    currentLoanInt = renewalsInt + currentExceededProfit;
                     interestFromPaidLoans += currentLoanInt;
-                } else {
+                } else if (isRotatingLoan) {
+                    currentLoanInt = renewalsInt;
                     interestFromRenewals += renewalsInt;
-                    interestFromActiveCoveredLoans += currentExceededProfit;
+                    const principalAlreadyPaid = Math.max(0, loanReceived - renewalsInt);
+                    const remainingPrincipal = Math.max(0, amount - principalAlreadyPaid);
+                    totalInterestPending += Math.max(0, (balance + loanFinesValue) - remainingPrincipal);
+                } else {
+                    currentLoanInt = 0;
+                    totalInterestPending += Math.max(0, (loanReceived + balance + loanFinesValue) - amount);
                 }
                 totalInterestReceived += currentLoanInt;
 
@@ -400,16 +412,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     : Math.max(0, amount - principalRecovered);
                 totalPrincipalReceived += principalRecovered;
                 totalPrincipalOpen += principalRemaining;
-
-                // Juros pendentes (ativos)
-                if (loan.status !== 'paid') {
-                    const renewalsIntCalc = Number(loan.total_interest_paid) || 0;
-                    const principalAlreadyPaid = Math.max(0, loanReceived - renewalsIntCalc);
-                    const remainingPrincipal = Math.max(0, amount - principalAlreadyPaid);
-                    const loanFinesValue = allFines.filter(f => f.loan_id === loan.id).reduce((s, f) => s + (Number(f.fine_value) || 0), 0);
-                    const pendingProfit = Math.max(0, (balance + loanFinesValue) - remainingPrincipal);
-                    totalInterestPending += pendingProfit;
-                }
 
                 if (isLoanLate(loan, allFines)) {
                     lateAmount += calculateOverdueAmount(loan, allFines);
@@ -645,11 +647,25 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
 
                 <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 bg-gray-200 dark:bg-gray-800 text-gray-900 dark:text-white rounded-full flex items-center justify-center text-lg font-bold shrink-0 border border-gray-300 dark:border-gray-700">
+                        <button
+                            type="button"
+                            onClick={onOpenAccountSwitcher}
+                            className="w-11 h-11 bg-gray-200 dark:bg-gray-800 text-gray-900 dark:text-white rounded-full flex items-center justify-center text-lg font-bold shrink-0 border border-gray-300 dark:border-gray-700 active:scale-95 transition-transform"
+                            title="Trocar de conta"
+                        >
                             {userInitial}
-                        </div>
+                        </button>
                         <div className="flex flex-col">
-                            <span className="text-[18px] text-gray-900 dark:text-white font-bold leading-tight">Olá, {displayName}!</span>
+                            <button
+                                type="button"
+                                onClick={onOpenAccountSwitcher}
+                                className="flex items-center gap-1 text-left active:opacity-70 transition-opacity"
+                            >
+                                <span className="text-[18px] text-gray-900 dark:text-white font-bold leading-tight">Olá, {displayName}!</span>
+                                {onOpenAccountSwitcher && (
+                                    <ChevronDown className="w-4 h-4 text-gray-500 dark:text-gray-400 shrink-0 mt-0.5" />
+                                )}
+                            </button>
                             {!userProfile?.is_admin && (
                                 <div
                                     className="flex items-center gap-1 cursor-pointer"
@@ -1305,12 +1321,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                                     R$ {summary.interestFromRenewals.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </span>
                             </div>
-                            <div className="flex justify-between items-center text-[10px] uppercase tracking-wider">
-                                <span className="text-gray-400 font-bold">Lucro de ativos</span>
-                                <span className="text-gray-600 dark:text-gray-300 font-black">
-                                    R$ {summary.interestFromActiveCoveredLoans.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </span>
-                            </div>
+                            {summary.interestFromActiveCoveredLoans > 0 && (
+                                <div className="flex justify-between items-center text-[10px] uppercase tracking-wider">
+                                    <span className="text-gray-400 font-bold">Lucro de ativos</span>
+                                    <span className="text-gray-600 dark:text-gray-300 font-black">
+                                        R$ {summary.interestFromActiveCoveredLoans.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                </div>
+                            )}
                         </div>
                         <div className="w-full h-px bg-gray-50 dark:bg-white/5"></div>
                         <div className="flex justify-between items-center bg-yellow-50/50 dark:bg-yellow-900/10 p-2.5 rounded-xl">
@@ -1645,7 +1663,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                                                     {charge.clientName}
                                                 </p>
                                                 <p className="text-[11px] text-gray-400">
-                                                    {charge.frequency === 'Mensal' ? 'Juros do mês' : `Parcela ${charge.installmentNumber}/${charge.totalInstallments}`} • {charge.frequency}
+                                                    {(charge.frequency === 'Mensal' && (charge.totalInstallments || 1) <= 1) ? 'Juros do mês' : `Parcela ${charge.installmentNumber}/${charge.totalInstallments}`} • {charge.frequency}
                                                 </p>
                                             </div>
                                         </div>

@@ -384,8 +384,8 @@ export const CollectionCalendar: React.FC<CollectionCalendarProps> = ({ onBack, 
                 </div>
                 <button
                     onClick={() => setShowReportModal(true)}
-                    title="Fechamento WhatsApp"
-                    className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-emerald-400 flex items-center justify-center transition-all active:scale-95"
+                    title="Relatório WhatsApp"
+                    className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all active:scale-95"
                 >
                     <Share2 className="w-4 h-4" />
                 </button>
@@ -563,9 +563,9 @@ export const CollectionCalendar: React.FC<CollectionCalendarProps> = ({ onBack, 
                     <div className="flex items-center gap-3">
                         <button
                             onClick={() => setShowReportModal(true)}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-2xl transition-all shadow-md active:scale-95"
+                            className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/80 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-sm font-semibold rounded-xl transition-all shadow-xs active:scale-95 cursor-pointer"
                         >
-                            <Share2 className="w-4 h-4" /> Fechamento WhatsApp
+                            <Share2 className="w-4 h-4 text-gray-500 dark:text-gray-400" /> Relatório WhatsApp
                         </button>
 
                         <div className="flex items-center gap-4 bg-white dark:bg-gray-800 p-2 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">

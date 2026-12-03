@@ -22,6 +22,8 @@ import { Subscription } from './screens/Subscription';
 import { PixKeyForm } from './screens/PixKeyForm';
 import { BottomNav } from './components/BottomNav';
 import { Sidebar } from './components/Sidebar';
+import { AccountSwitcherModal } from './components/AccountSwitcherModal';
+import { upsertSavedAccount, updateSavedAccountName, removeSavedAccount } from './utils/accountSwitcher';
 import { supabase } from './supabaseClient';
 import { Profile as UserProfileData, PixKeyItem } from './types';
 
@@ -50,6 +52,8 @@ const App: React.FC = () => {
   const [sidebarLogo, setSidebarLogo] = useState<string>('');
   const [userProfile, setUserProfile] = useState<UserProfileData | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [showAccountSwitcher, setShowAccountSwitcher] = useState(false);
+  const [accountSwitchKey, setAccountSwitchKey] = useState(0);
 
   // Save state to localStorage whenever it changes
   useEffect(() => {
@@ -106,7 +110,9 @@ const App: React.FC = () => {
     // Checar sessão ativa ao iniciar
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      if (!session) {
+      if (session) {
+        upsertSavedAccount(session);
+      } else {
         setCurrentView('login');
       }
       // If session exists, we keep the initialized currentView (restored from localStorage)
@@ -118,6 +124,9 @@ const App: React.FC = () => {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
+      if (session) {
+        upsertSavedAccount(session);
+      }
 
       if (event === 'PASSWORD_RECOVERY') {
         setCurrentView('reset-password');
@@ -145,6 +154,9 @@ const App: React.FC = () => {
 
       if (error) throw error;
       setUserProfile(data);
+      if (data?.full_name) {
+        updateSavedAccountName(userId, data.full_name);
+      }
 
       // Check subscription
       const now = new Date();
@@ -174,10 +186,33 @@ const App: React.FC = () => {
   }, [currentView]);
 
   const confirmLogout = async () => {
-    await supabase.auth.signOut();
+    if (session?.user?.id) {
+      removeSavedAccount(session.user.id);
+    }
+    await supabase.auth.signOut({ scope: 'local' });
     setCurrentView('login');
     setUserProfile(null);
     setShowLogoutConfirm(false);
+  };
+
+  const handleAccountSwitched = (newSession: any) => {
+    setSession(newSession);
+    setSelectedClientId(null);
+    setSelectedLoanId(null);
+    setSelectedPixKey(null);
+    setPreviousView(null);
+    try {
+      sessionStorage.removeItem('clients_scroll_pos');
+      sessionStorage.removeItem('loans_scroll_pos');
+      localStorage.removeItem('last_clients_selected_id');
+    } catch {
+      // ignore
+    }
+    const detailViews: ViewState[] = ['client-details', 'loan-details', 'edit-client', 'new-loan', 'new-client', 'interest-details', 'pix-key-form', 'admin-users', 'admin-notifications', 'user-notifications'];
+    if (detailViews.includes(currentView) || currentView === 'login') {
+      setCurrentView(window.innerWidth >= 768 ? 'reports' : 'dashboard');
+    }
+    setAccountSwitchKey(prev => prev + 1);
   };
 
   const handleLogout = () => {
@@ -193,6 +228,7 @@ const App: React.FC = () => {
       case 'dashboard':
         return <Dashboard
           userProfile={userProfile}
+          onOpenAccountSwitcher={() => setShowAccountSwitcher(true)}
           onClientSelect={(id) => {
             setSelectedClientId(id);
             setPreviousView('dashboard');
@@ -291,6 +327,7 @@ const App: React.FC = () => {
       case 'profile':
         return <Profile
           onLogout={handleLogout}
+          onOpenAccountSwitcher={() => setShowAccountSwitcher(true)}
           userEmail={session?.user?.email}
           onNavigate={setCurrentView}
           onAddPixKey={() => {
@@ -447,13 +484,14 @@ const App: React.FC = () => {
             }}
             logo={sidebarLogo || systemLogo}
             userEmail={session.user.email}
-            userName={session.user.user_metadata?.full_name}
+            userName={userProfile?.full_name || session.user.user_metadata?.full_name}
             onLogout={handleLogout}
+            onOpenAccountSwitcher={() => setShowAccountSwitcher(true)}
           />
         </div>
       )}
 
-      <main className="flex-1 h-full relative overflow-hidden flex flex-col">
+      <main key={accountSwitchKey} className="flex-1 h-full relative overflow-hidden flex flex-col">
         <div className={`w-full h-full mx-auto md:mx-0 ${currentView === 'login' ? '' : 'max-w-md md:max-w-none'} overflow-y-auto no-scrollbar relative shadow-2xl md:shadow-none`}>
           {renderView()}
         </div>
@@ -475,6 +513,14 @@ const App: React.FC = () => {
           />
         </div>
       )}
+      {/* Account Switcher Modal (Instagram-style) */}
+      <AccountSwitcherModal
+        isOpen={showAccountSwitcher}
+        onClose={() => setShowAccountSwitcher(false)}
+        currentUserId={session?.user?.id}
+        onAccountSwitched={handleAccountSwitched}
+      />
+
       {/* Logout Confirmation Modal */}
       {showLogoutConfirm && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">

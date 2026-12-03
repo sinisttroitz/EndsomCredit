@@ -1,18 +1,27 @@
 import React from 'react';
-import { LayoutDashboard, Users, FileText, Settings, LogOut, PieChart, Calendar } from 'lucide-react';
+import { Users, FileText, Settings, LogOut, PieChart, Calendar, ArrowLeftRight } from 'lucide-react';
 import { ViewState } from '../types';
 
 interface SidebarProps {
   currentView: ViewState;
   onNavigate: (view: ViewState) => void;
   onLogout: () => void;
+  onOpenAccountSwitcher?: () => void;
+  userEmail?: string;
+  userName?: string;
+  logo?: string;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentView,
   onNavigate,
-  onLogout
+  onLogout,
+  onOpenAccountSwitcher,
+  userEmail,
+  userName
 }) => {
+  const displayName = userName || userEmail?.split('@')[0] || 'Conta';
+  const initials = displayName.substring(0, 2).toUpperCase();
   const menuItems = [
     { id: 'reports', label: 'Relatórios', icon: PieChart },
     { id: 'collection-calendar', label: 'Calendário', icon: Calendar },
@@ -60,8 +69,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* Bottom Group */}
-        <div className="flex flex-col items-center gap-6 mt-auto pb-4">
-
+        <div className="flex flex-col items-center gap-4 mt-auto pb-4">
+          {onOpenAccountSwitcher && (
+            <button
+              onClick={onOpenAccountSwitcher}
+              title={`Conta ativa: ${displayName} — Trocar de conta`}
+              className="relative w-11 h-11 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center border border-white/10 transition-all active:scale-95 cursor-pointer"
+            >
+              <span>{initials}</span>
+              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white text-black flex items-center justify-center shadow-sm">
+                <ArrowLeftRight className="w-2.5 h-2.5" />
+              </span>
+            </button>
+          )}
 
           <button
             onClick={() => onNavigate('profile')}
