@@ -634,9 +634,9 @@ export const NewClient: React.FC<NewClientProps> = ({ onBack, onSuccess }) => {
                         <div className="grid grid-cols-3 gap-3">
                             {docPreviews.map((p, idx) => (
                                 <div key={idx} className="relative aspect-square rounded-2xl overflow-hidden shadow-sm group">
-                                    <img src={p} className="w-full h-full object-cover" />
-                                    <button onClick={() => removeDoc(idx)} className="absolute top-1 right-1 p-1.5 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <X className="w-3 h-3" />
+                                    <img src={p} alt="Documento anexado" className="w-full h-full object-cover" />
+                                    <button type="button" onClick={() => removeDoc(idx)} aria-label="Remover documento" className="absolute top-1 right-1 p-1.5 bg-red-500 text-white rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity">
+                                        <X className="w-3 h-3" aria-hidden="true" />
                                     </button>
                                 </div>
                             ))}

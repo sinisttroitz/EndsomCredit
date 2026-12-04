@@ -356,9 +356,10 @@ export const AdminUsers: React.FC<AdminUsersProps> = ({ onBack }) => {
                                                 <td className="px-8 py-5 text-right">
                                                     {!profile.is_admin ? (
                                                         <button
+                                                            type="button"
                                                             onClick={() => handleRenewAccess(profile.id, profile.access_until)}
                                                             disabled={updating === profile.id}
-                                                            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-primary text-white font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 text-xs opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                                            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-primary text-white font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-[background-color,transform] active:scale-95 disabled:opacity-50 text-xs"
                                                         >
                                                             {updating === profile.id ? (
                                                                 <RefreshCw className="w-4 h-4 animate-spin" />

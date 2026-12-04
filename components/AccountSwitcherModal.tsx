@@ -125,10 +125,10 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
     };
 
     return (
-        <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-150">
+        <div role="dialog" aria-modal="true" aria-label="Trocar de conta" className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-150 overscroll-contain">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose}></div>
 
-            <div className="relative bg-white dark:bg-[#16161A] border border-gray-200/80 dark:border-white/10 rounded-t-3xl sm:rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 pb-safe">
+            <div className="relative bg-white border border-gray-200/80 rounded-t-3xl sm:rounded-3xl w-full max-w-sm max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 pb-[env(safe-area-inset-bottom)]">
                 {/* Handle bar on mobile */}
                 <div className="sm:hidden flex justify-center pt-2.5 pb-1">
                     <div className="w-9 h-1 rounded-full bg-gray-200 dark:bg-gray-700" />

@@ -607,9 +607,6 @@ export const Clients: React.FC<ClientsProps> = ({ onClientSelect, onEditClient, 
                                             </button>
                                         )}
                                     </div>
-                                    <button className="p-2 text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors relative opacity-60">
-                                        <Bell className="w-5 h-5" />
-                                    </button>
                                 </div>
                             </div>
                         </div>

@@ -24,15 +24,17 @@ export const SubscriptionExpired: React.FC<SubscriptionExpiredProps> = ({ onLogo
 
                 <h1 className="text-white text-3xl font-bold tracking-tight mb-4">Acesso Expirado</h1>
                 <p className="text-white/60 text-lg mb-12 max-w-xs mx-auto">
-                    Seu período de acesso terminou. Renova sua Assinatura agora mesmo pelo botão abaixo.
+                    Seu período de acesso terminou. Renove sua assinatura agora mesmo pelo botão abaixo.
                 </p>
 
                 <div className="w-full max-w-sm space-y-4">
                     <a
                         href="https://pay.cakto.com.br/36whx5j_805010"
-                        className="w-full bg-[#1DA74D] hover:bg-[#158f3e] text-white font-bold py-5 rounded-2xl active:scale-[0.98] transition-all duration-200 flex items-center justify-center text-xl gap-3 border border-[#1DA74D]/50"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-[#1DA74D] hover:bg-[#158f3e] text-white font-bold py-5 rounded-2xl active:scale-[0.98] transition-[background-color,transform] duration-200 flex items-center justify-center text-xl gap-3 border border-[#1DA74D]/50"
                     >
-                        Assinar Plano <ExternalLink className="w-5 h-5" />
+                        Assinar Plano <ExternalLink className="w-5 h-5" aria-hidden="true" />
                     </a>
 
                     <button

@@ -231,11 +231,23 @@ export const AdminNotifications: React.FC<AdminNotificationsProps> = ({ onBack }
                                             <p className="text-xs text-gray-500 line-clamp-2">{n.message}</p>
                                         </div>
                                         <button
-                                            onClick={() => handleDelete(n.id)}
+                                            type="button"
+                                            onClick={() => setAlertModal({
+                                                open: true,
+                                                title: 'Excluir Notificação',
+                                                message: `Deseja excluir a notificação "${n.title}"? Esta ação não pode ser desfeita.`,
+                                                type: 'error',
+                                                onConfirm: () => {
+                                                    setAlertModal(prev => ({ ...prev, open: false }));
+                                                    handleDelete(n.id);
+                                                },
+                                                confirmText: 'Excluir'
+                                            })}
                                             disabled={deleting === n.id}
-                                            className="p-2 text-gray-300 hover:text-red-500 transition-colors shrink-0"
+                                            aria-label={`Excluir notificação ${n.title}`}
+                                            className="p-2 text-gray-400 hover:text-red-500 transition-colors shrink-0"
                                         >
-                                            {deleting === n.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                                            {deleting === n.id ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Trash2 className="w-4 h-4" aria-hidden="true" />}
                                         </button>
                                     </div>
                                 </div>
@@ -359,6 +371,7 @@ export const AdminNotifications: React.FC<AdminNotificationsProps> = ({ onBack }
                                                     </div>
                                                 </div>
                                                 <button
+                                                    type="button"
                                                     onClick={() => setAlertModal({
                                                         open: true,
                                                         title: 'Excluir Notificação',
@@ -371,9 +384,10 @@ export const AdminNotifications: React.FC<AdminNotificationsProps> = ({ onBack }
                                                         confirmText: 'Excluir'
                                                     })}
                                                     disabled={deleting === n.id}
-                                                    className="p-2.5 text-gray-300 dark:text-gray-600 hover:text-red-500 dark:hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 shrink-0"
+                                                    aria-label={`Excluir notificação ${n.title}`}
+                                                    className="p-2.5 text-gray-400 hover:text-red-500 transition-colors opacity-80 hover:opacity-100 focus:opacity-100 rounded-xl hover:bg-red-50 shrink-0"
                                                 >
-                                                    {deleting === n.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                                                    {deleting === n.id ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Trash2 className="w-4 h-4" aria-hidden="true" />}
                                                 </button>
                                             </div>
                                         ))}

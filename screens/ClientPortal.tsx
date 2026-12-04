@@ -576,9 +576,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ token }) => {
                                     )}
 
                                     {/* Content */}
-                                    <div className={`flex-1 flex justify-between items-center ${st === 'future' ? 'opacity-50' : ''}`}>
-                                        <div>
-                                            <p className="text-sm font-bold text-gray-900">Parcela #{String(inst.number).padStart(2, '0')}</p>
+                                    <div className={`flex-1 min-w-0 flex justify-between items-center gap-2 ${st === 'future' ? 'opacity-50' : ''}`}>
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-bold text-gray-900 truncate">Parcela #{String(inst.number).padStart(2, '0')}</p>
                                             <p className="text-[10px] text-gray-400">
                                                 {st === 'paid' ? 'Paga' :
                                                     st === 'pending_verification' ? 'Pendente de verificação' :
@@ -587,8 +587,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ token }) => {
                                                                 `Prevista ${inst.date.toLocaleDateString('pt-BR')}`}
                                             </p>
                                         </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className={`text-right ${st === 'paid' ? 'text-green-500' :
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <div className={`text-right tabular-nums ${st === 'paid' ? 'text-green-500' :
                                                 st === 'pending_verification' ? 'text-amber-500' :
                                                     st === 'late' ? 'text-red-500' :
                                                         st === 'pending' ? 'text-blue-500' : 'text-gray-400'
@@ -648,17 +648,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ token }) => {
 
             {/* Floating Batch Pay Bar */}
             {isSelectionMode && selectedBatch.length > 0 && (
-                <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-5 py-4 shadow-2xl z-50 animate-in slide-in-from-bottom duration-300">
+                <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl z-50 animate-in slide-in-from-bottom duration-300">
                     <div className="flex items-center justify-between mb-3">
                         <div>
                             <p className="text-xs text-gray-500">{selectedBatch.length} parcela{selectedBatch.length > 1 ? 's' : ''} selecionada{selectedBatch.length > 1 ? 's' : ''}</p>
-                            <p className="text-xl font-black text-gray-900">R$ {batchTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                            <p className="text-xl font-black text-gray-900 tabular-nums">R$ {batchTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                         </div>
                         <button
+                            type="button"
                             onClick={handleBatchPayClick}
-                            className="px-6 py-3.5 bg-green-600 text-white rounded-2xl font-bold text-sm shadow-lg shadow-green-600/20 active:scale-[0.98] transition-all flex items-center gap-2"
+                            className="px-6 py-3.5 bg-green-600 text-white rounded-2xl font-bold text-sm shadow-lg shadow-green-600/20 active:scale-[0.98] transition-transform flex items-center gap-2"
                         >
-                            <Check className="w-4 h-4" /> Pagar Tudo
+                            <Check className="w-4 h-4" aria-hidden="true" /> Pagar Tudo
                         </button>
                     </div>
                 </div>
@@ -666,7 +667,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ token }) => {
 
             {/* Modal de Aviso de Reorganização de Parcelas */}
             {reorganizeNotice && reorganizeNotice.open && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center p-4 overscroll-contain">
                     <div
                         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
                         onClick={() => setReorganizeNotice(null)}

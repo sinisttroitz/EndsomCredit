@@ -143,13 +143,11 @@ export const InterestDetails: React.FC<InterestDetailsProps> = ({ onBack, onLoan
             {/* Header */}
             <header className="bg-black text-white rounded-b-[40px] px-6 pt-12 pb-10 relative z-10">
                 <div className="flex items-center justify-between mb-8">
-                    <button onClick={onBack} className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center backdrop-blur-sm border border-white/20 hover:bg-white/20 transition-colors">
-                        <ArrowLeft className="w-5 h-5" />
+                    <button type="button" onClick={onBack} aria-label="Voltar" className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center backdrop-blur-sm border border-white/20 hover:bg-white/20 transition-colors">
+                        <ArrowLeft className="w-5 h-5" aria-hidden="true" />
                     </button>
                     <h1 className="text-lg font-bold tracking-wide">Detalhes de Juros</h1>
-                    <button className="w-10 h-10 flex items-center justify-center text-white/80 hover:text-white">
-                        <MoreVertical className="w-5 h-5" />
-                    </button>
+                    <div className="w-10" aria-hidden="true" />
                 </div>
 
                 <div className="text-center mb-8">

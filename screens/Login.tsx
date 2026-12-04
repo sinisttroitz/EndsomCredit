@@ -217,7 +217,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, logo }) => {
           {/* Logo and Headings */}
           <div className="mb-8 text-center w-full">
             {logo ? (
-              <img src={logo} alt="Empresta Logo" className="h-[100px] mx-auto mb-6 object-contain" />
+              <img src={logo} alt="AgiCred" className="h-[100px] mx-auto mb-6 object-contain" />
             ) : (
               <div className="h-[100px] mb-6 flex items-center justify-center">
                 <div className="w-8 h-8 border-4 border-white/20 border-t-white rounded-full animate-spin"></div>

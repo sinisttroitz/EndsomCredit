@@ -243,9 +243,9 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ clientId, onBack, 
                                 <div className="w-full h-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 text-lg font-bold">{client.name.substring(0, 2).toUpperCase()}</div>
                             )}
                         </div>
-                        <div>
-                            <h2 className="text-xl font-bold">{client.name}</h2>
-                            <p className="text-white/60 text-sm font-medium">Cliente desde {new Date(client.created_at || Date.now()).toLocaleDateString()}</p>
+                        <div className="min-w-0">
+                            <h2 className="text-xl font-bold truncate">{client.name}</h2>
+                            <p className="text-white/60 text-sm font-medium">Cliente desde {new Date(client.created_at || Date.now()).toLocaleDateString('pt-BR')}</p>
                         </div>
                     </div>
                 </header>
@@ -475,8 +475,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ clientId, onBack, 
                                         <div className="text-3xl font-black text-gray-400">{client.name.substring(0, 2).toUpperCase()}</div>
                                     )}
                                 </div>
-                                <h2 className="text-xl font-black text-gray-900 dark:text-white mb-2">{client.name}</h2>
-                                <p className="text-gray-400 text-xs font-bold uppercase tracking-widest">{client.email || 'Sem e-mail'}</p>
+                                <h2 className="text-xl font-black text-gray-900 mb-2 truncate">{client.name}</h2>
+                                <p className="text-gray-400 text-xs font-medium break-all">{client.email || 'Sem e-mail'}</p>
 
                                 <div className="mt-8 flex flex-col gap-3">
                                     <div className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest ${isClientLate ? 'bg-rose-100 text-rose-600 dark:bg-rose-900/20' : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/20'}`}>

@@ -655,7 +655,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                         >
                             {userInitial}
                         </button>
-                        <div className="flex flex-col">
+                        <div className="flex flex-col min-w-0">
                             <button
                                 type="button"
                                 onClick={onOpenAccountSwitcher}
@@ -875,28 +875,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                             </div>
                         </button>
 
-                        {isTotalReceivedExpanded && (
-                            <div className="border-t border-gray-100 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02] px-4 py-3 space-y-2 text-xs">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-gray-500 dark:text-gray-400">Recebido hoje</span>
-                                    <span className="font-bold text-gray-900 dark:text-white tabular-nums">
-                                        {hideValues ? 'R$ ••••' : `R$ ${summary.receivedToday.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-gray-500 dark:text-gray-400">Mês atual (calendário)</span>
-                                    <span className="font-bold text-gray-900 dark:text-white tabular-nums">
-                                        {hideValues ? 'R$ ••••' : `R$ ${summary.receivedThisMonth.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                                    </span>
-                                </div>
-                                <div className="pt-2 border-t border-gray-200/60 dark:border-white/5 flex items-center justify-between">
-                                    <span className="text-gray-500 dark:text-gray-400 font-medium">Total acumulado histórico</span>
-                                    <span className="font-black text-gray-900 dark:text-white tabular-nums">
-                                        {hideValues ? 'R$ ••••' : `R$ ${summary.totalReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                                    </span>
+                        <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${isTotalReceivedExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                            <div className="overflow-hidden">
+                                <div className="border-t border-gray-100 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02] px-4 py-3 space-y-2 text-xs">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-gray-500 dark:text-gray-400">Recebido hoje</span>
+                                        <span className="font-bold text-gray-900 dark:text-white tabular-nums">
+                                            {hideValues ? 'R$ ••••' : `R$ ${summary.receivedToday.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-gray-500 dark:text-gray-400">Mês atual (calendário)</span>
+                                        <span className="font-bold text-gray-900 dark:text-white tabular-nums">
+                                            {hideValues ? 'R$ ••••' : `R$ ${summary.receivedThisMonth.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                        </span>
+                                    </div>
+                                    <div className="pt-2 border-t border-gray-200/60 dark:border-white/5 flex items-center justify-between">
+                                        <span className="text-gray-500 dark:text-gray-400 font-medium">Total acumulado histórico</span>
+                                        <span className="font-black text-gray-900 dark:text-white tabular-nums">
+                                            {hideValues ? 'R$ ••••' : `R$ ${summary.totalReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
-                        )}
+                        </div>
                     </div>
 
                     {/* Lucro / Juros do Ciclo Atual (Expansível com histórico) */}
@@ -925,59 +927,61 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                             </div>
                         </button>
 
-                        {isInterestReceivedExpanded && (
-                            <div className="border-t border-gray-100 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02] px-4 py-3 space-y-2.5 text-xs">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Ciclos anteriores</span>
-                                    {closings.length > 0 && (
-                                        <span className="text-[10px] text-gray-400 tabular-nums">{closings.length} {closings.length === 1 ? 'fechamento' : 'fechamentos'}</span>
-                                    )}
-                                </div>
-
-                                {closings.length === 0 ? (
-                                    <p className="text-[11px] text-gray-400">Nenhum fechamento registrado ainda. O fechamento mensal pode ser feito pelo computador.</p>
-                                ) : (
-                                    <div className="space-y-2">
-                                        {closings.map((c: any) => {
-                                            const cycProfit = Number(c.cycle_profit) || 0;
-                                            const capActive = Number(c.capital_active) || 0;
-                                            const pct = capActive > 0 ? (cycProfit / capActive) * 100 : 0;
-                                            const [yr, mo] = String(c.reference_month || '').split('-');
-                                            const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-                                            const label = yr && mo && monthNames[Number(mo) - 1]
-                                                ? `${monthNames[Number(mo) - 1]}/${yr}`
-                                                : c.reference_month;
-
-                                            return (
-                                                <div key={c.id} className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="font-semibold text-gray-700 dark:text-gray-300">{label}</span>
-                                                        <span className="text-[10px] text-gray-400 tabular-nums">
-                                                            {c.closing_date ? new Date(c.closing_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-baseline gap-2 tabular-nums">
-                                                        <span className="font-bold text-gray-900 dark:text-white">
-                                                            {hideValues ? 'R$ ••••' : `R$ ${cycProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                                                        </span>
-                                                        <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                                            {pct.toFixed(1)}%
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
+                        <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${isInterestReceivedExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                            <div className="overflow-hidden">
+                                <div className="border-t border-gray-100 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02] px-4 py-3 space-y-2.5 text-xs">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Ciclos anteriores</span>
+                                        {closings.length > 0 && (
+                                            <span className="text-[10px] text-gray-400 tabular-nums">{closings.length} {closings.length === 1 ? 'fechamento' : 'fechamentos'}</span>
+                                        )}
                                     </div>
-                                )}
 
-                                <div className="pt-2 border-t border-gray-200/60 dark:border-white/5 flex items-center justify-between">
-                                    <span className="text-gray-500 dark:text-gray-400 font-medium">Acumulado geral</span>
-                                    <span className="font-black text-gray-900 dark:text-white tabular-nums">
-                                        {hideValues ? 'R$ ••••' : `R$ ${summary.totalInterestReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                                    </span>
+                                    {closings.length === 0 ? (
+                                        <p className="text-[11px] text-gray-400">Nenhum fechamento registrado ainda. O fechamento mensal pode ser feito pelo computador.</p>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {closings.map((c: any) => {
+                                                const cycProfit = Number(c.cycle_profit) || 0;
+                                                const capActive = Number(c.capital_active) || 0;
+                                                const pct = capActive > 0 ? (cycProfit / capActive) * 100 : 0;
+                                                const [yr, mo] = String(c.reference_month || '').split('-');
+                                                const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+                                                const label = yr && mo && monthNames[Number(mo) - 1]
+                                                    ? `${monthNames[Number(mo) - 1]}/${yr}`
+                                                    : c.reference_month;
+
+                                                return (
+                                                    <div key={c.id} className="flex items-center justify-between">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="font-semibold text-gray-700 dark:text-gray-300">{label}</span>
+                                                            <span className="text-[10px] text-gray-400 tabular-nums">
+                                                                {c.closing_date ? new Date(c.closing_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-baseline gap-2 tabular-nums">
+                                                            <span className="font-bold text-gray-900 dark:text-white">
+                                                                {hideValues ? 'R$ ••••' : `R$ ${cycProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                                            </span>
+                                                            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                                {pct.toFixed(1)}%
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    <div className="pt-2 border-t border-gray-200/60 dark:border-white/5 flex items-center justify-between">
+                                        <span className="text-gray-500 dark:text-gray-400 font-medium">Acumulado geral</span>
+                                        <span className="font-black text-gray-900 dark:text-white tabular-nums">
+                                            {hideValues ? 'R$ ••••' : `R$ ${summary.totalInterestReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
-                        )}
+                        </div>
                     </div>
 
                     {/* Atrasados + Inadimplência (Side by Side) */}
@@ -1064,8 +1068,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                         </div>
 
                         {/* Textos */}
-                        <div className="flex flex-col">
-                            <span className="text-[15px] font-black text-[#222222] dark:text-white leading-tight">
+                        <div className="flex flex-col min-w-0">
+                            <span className="text-[15px] font-black text-[#222222] leading-tight truncate">
                                 Calendário de Cobranças
                             </span>
                             <span className="text-[11px] font-medium text-gray-400 mt-0.5">
@@ -1075,12 +1079,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     </div>
 
                     {/* Status e Arrow */}
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-4 shrink-0">
                         <div className="flex flex-col items-center justify-center shrink-0">
-                            <span className="text-[17px] font-manrope font-black text-black-700 dark:text-black-300 leading-none">
+                            <span className="text-[17px] font-manrope font-black text-gray-900 tabular-nums leading-none">
                                 {summary.todayChargesCount}
                             </span>
-                            <span className="text-[9px] uppercase font-manrope font-black tracking-widest text-[black] leading-none mt-0.5">
+                            <span className="text-[9px] uppercase font-manrope font-black tracking-widest text-gray-500 leading-none mt-0.5">
                                 HOJE
                             </span>
                         </div>

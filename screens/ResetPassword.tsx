@@ -55,7 +55,7 @@ export const ResetPassword: React.FC<ResetPasswordProps> = ({ onSuccess, logo })
         {/* Logo and Headings */}
         <div className="mb-12 text-center w-full">
           {logo ? (
-            <img src={logo} alt="Empresta Logo" className="h-28 mx-auto mb-6 object-contain" />
+            <img src={logo} alt="AgiCred" className="h-28 mx-auto mb-6 object-contain" />
           ) : (
             <div className="h-28 mb-6 flex items-center justify-center">
               <div className="w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>

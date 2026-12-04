@@ -101,15 +101,17 @@ export const Subscription: React.FC<SubscriptionProps> = ({ onBack, userProfile 
                                 const dt = new Date(userProfile.access_until);
                                 const dia = dt.getDate();
                                 const meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-                                return `Sua assinatura expira automaticamente em ${dia} de ${meses[dt.getMonth()]}. Voce pode renovar o plano clicando no botao abaixo.`;
+                                return `Sua assinatura expira automaticamente em ${dia} de ${meses[dt.getMonth()]}. Você pode renovar o plano clicando no botão abaixo.`;
                             })()}
                         </p>
 
                         <a
                             href="https://pay.cakto.com.br/36whx5j_805010"
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="w-full bg-[#1DA74D] hover:bg-[#158f3e] text-white font-bold py-4 rounded-2xl text-sm flex items-center justify-center gap-2 transition-colors shadow-lg shadow-emerald-900/20"
                         >
-                            Renovar Plano <ExternalLink className="w-5 h-5" />
+                            Renovar Plano <ExternalLink className="w-5 h-5" aria-hidden="true" />
                         </a>
                     </div>
                 </div>

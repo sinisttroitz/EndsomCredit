@@ -361,13 +361,13 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
                     <div className="bg-gray-200/60 dark:bg-gray-800/60 p-1 rounded-xl flex items-center border border-gray-200 dark:border-gray-700/60 overflow-x-auto no-scrollbar">
                         <button
                             onClick={() => setFilter('active')}
-                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'active'
-                                    ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
-                                    : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'active'
+                                    ? 'bg-white text-gray-900 shadow-xs'
+                                    : 'text-gray-500 hover:text-gray-900'
                                 }`}
                         >
                             <span>Ativos</span>
-                            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${filter === 'active' ? 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white' : 'bg-gray-300/60 dark:bg-gray-700 text-gray-600 dark:text-gray-400'
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums ${filter === 'active' ? 'bg-gray-100 text-gray-900' : 'bg-gray-300/60 text-gray-600'
                                 }`}>
                                 {activeCount}
                             </span>
@@ -375,14 +375,14 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
 
                         <button
                             onClick={() => setFilter('late')}
-                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'late'
-                                    ? 'bg-white dark:bg-gray-900 text-red-600 dark:text-red-400 shadow-xs'
-                                    : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'late'
+                                    ? 'bg-white text-red-600 shadow-xs'
+                                    : 'text-gray-500 hover:text-gray-900'
                                 }`}
                         >
                             <span>Atrasados</span>
                             {lateCount > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-red-500 text-white">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums bg-red-500 text-white">
                                     {lateCount}
                                 </span>
                             )}
@@ -390,14 +390,14 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
 
                         <button
                             onClick={() => setFilter('renegotiation')}
-                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'renegotiation'
-                                    ? 'bg-white dark:bg-gray-900 text-purple-600 dark:text-purple-400 shadow-xs'
-                                    : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'renegotiation'
+                                    ? 'bg-white text-purple-600 shadow-xs'
+                                    : 'text-gray-500 hover:text-gray-900'
                                 }`}
                         >
                             <span>Renegociação</span>
                             {renegotiationCount > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-purple-600 text-white">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums bg-purple-600 text-white">
                                     {renegotiationCount}
                                 </span>
                             )}
@@ -405,13 +405,13 @@ export const Loans: React.FC<LoansProps> = ({ onLoanSelect, onNewLoan, initialFi
 
                         <button
                             onClick={() => setFilter('paid')}
-                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'paid'
-                                    ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
-                                    : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+                            className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${filter === 'paid'
+                                    ? 'bg-white text-gray-900 shadow-xs'
+                                    : 'text-gray-500 hover:text-gray-900'
                                 }`}
                         >
                             <span>Quitados</span>
-                            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${filter === 'paid' ? 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white' : 'bg-gray-300/60 dark:bg-gray-700 text-gray-600 dark:text-gray-400'
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums ${filter === 'paid' ? 'bg-gray-100 text-gray-900' : 'bg-gray-300/60 text-gray-600'
                                 }`}>
                                 {paidCount}
                             </span>

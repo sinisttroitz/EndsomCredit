@@ -281,8 +281,8 @@ const App: React.FC = () => {
           }}
         />;
       case 'reports':
-        return <Reports 
-          onBack={() => setCurrentView('dashboard')} 
+        return <Reports
+          onBack={() => setCurrentView('dashboard')}
           onLoanSelect={(id) => {
             setSelectedLoanId(id);
             setPreviousView('reports');
@@ -471,7 +471,7 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-full bg-background-light dark:bg-background-dark overflow-hidden">
+    <div className="flex h-dvh w-full bg-background-light overflow-hidden">
       {session && currentView !== 'login' && currentView !== 'subscription-expired' && (
         <div className="hidden md:flex">
           <Sidebar
@@ -493,7 +493,9 @@ const App: React.FC = () => {
 
       <main key={accountSwitchKey} className="flex-1 h-full relative overflow-hidden flex flex-col">
         <div className={`w-full h-full mx-auto md:mx-0 ${currentView === 'login' ? '' : 'max-w-md md:max-w-none'} overflow-y-auto no-scrollbar relative shadow-2xl md:shadow-none`}>
-          {renderView()}
+          <div key={currentView} className="h-full w-full page-enter">
+            {renderView()}
+          </div>
         </div>
       </main>
 
@@ -523,32 +525,34 @@ const App: React.FC = () => {
 
       {/* Logout Confirmation Modal */}
       {showLogoutConfirm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="logout-modal-title" className="fixed inset-0 z-[100] flex items-center justify-center p-4 overscroll-contain">
           <div
             className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300"
             onClick={() => setShowLogoutConfirm(false)}
           ></div>
-          <div className="relative bg-white dark:bg-[#111] border border-gray-200 dark:border-white/10 rounded-[2rem] p-8 w-full max-w-sm shadow-2xl animate-in zoom-in slide-in-from-bottom-4 duration-300">
+          <div className="relative bg-white border border-gray-200 rounded-[2rem] p-8 w-full max-w-sm shadow-2xl animate-in zoom-in slide-in-from-bottom-4 duration-300">
             <div className="flex flex-col items-center text-center">
-              <div className="w-16 h-16 bg-red-50 dark:bg-red-500/10 rounded-2xl flex items-center justify-center text-red-500 mb-6 border border-red-100 dark:border-red-500/20">
-                <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-16 h-16 bg-red-50 rounded-2xl flex items-center justify-center text-red-500 mb-6 border border-red-100">
+                <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                 </svg>
               </div>
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Sair da Conta</h3>
-              <p className="text-gray-500 dark:text-white/50 text-sm mb-8">
+              <h3 id="logout-modal-title" className="text-xl font-bold text-gray-900 mb-2">Sair da Conta</h3>
+              <p className="text-gray-500 text-sm mb-8">
                 Tem certeza que deseja sair do sistema?
               </p>
               <div className="flex gap-3 w-full">
                 <button
+                  type="button"
                   onClick={() => setShowLogoutConfirm(false)}
-                  className="flex-1 bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-white font-semibold py-3 rounded-xl active:scale-[0.98] transition-all duration-200 text-sm border border-transparent dark:border-white/5"
+                  className="flex-1 bg-gray-100 text-gray-700 font-semibold py-3 rounded-xl active:scale-[0.98] transition-[background-color,transform] duration-200 text-sm border border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/30"
                 >
                   Cancelar
                 </button>
                 <button
+                  type="button"
                   onClick={confirmLogout}
-                  className="flex-1 bg-red-500 text-white font-semibold py-3 rounded-xl active:scale-[0.98] hover:bg-red-600 transition-all duration-200 text-sm shadow-lg shadow-red-500/20"
+                  className="flex-1 bg-red-500 text-white font-semibold py-3 rounded-xl active:scale-[0.98] hover:bg-red-600 transition-[background-color,transform] duration-200 text-sm shadow-lg shadow-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                 >
                   Sair
                 </button>

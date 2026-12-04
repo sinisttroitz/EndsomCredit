@@ -119,20 +119,20 @@ export function ExtractModal({ isOpen, onClose, data }: ExtractModalProps) {
     const unitValue = rs?.installmentValue || (firstInst ? firstInst.value : 0);
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center sm:p-6">
+        <div role="dialog" aria-modal="true" aria-label="Extrato de Pagamentos" className="fixed inset-0 z-[100] flex items-center justify-center sm:p-6 overscroll-contain">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
             
-            <div className="relative w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-md bg-white dark:bg-gray-900 rounded-none sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+            <div className="relative w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-md bg-white rounded-none sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
                 
                 <div className="absolute top-4 left-4 z-10">
-                    <button onClick={onClose} className="p-2 bg-gray-100 dark:bg-gray-800 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
-                        <X className="w-5 h-5 text-gray-500" />
+                    <button type="button" onClick={onClose} aria-label="Fechar extrato" className="p-2 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors">
+                        <X className="w-5 h-5 text-gray-500" aria-hidden="true" />
                     </button>
                 </div>
 
-                <div className="overflow-y-auto no-scrollbar flex-1 px-5 pt-14 pb-28">
+                <div className="overflow-y-auto overscroll-contain no-scrollbar flex-1 px-4 sm:px-5 pt-14 pb-28">
                     
-                    <div ref={extractRef} style={{ width: '380px', maxWidth: '380px', margin: '0 auto', padding: '28px 24px 24px', background: '#FFFFFF', fontFamily: "'Inter', sans-serif" }}>
+                    <div ref={extractRef} style={{ width: '100%', maxWidth: '380px', margin: '0 auto', padding: '28px 20px 24px', background: '#FFFFFF', fontFamily: "'Inter', sans-serif", fontVariantNumeric: 'tabular-nums' }}>
                         
                         {/* 1. Header */}
                         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
@@ -286,20 +286,21 @@ export function ExtractModal({ isOpen, onClose, data }: ExtractModalProps) {
                     </div>
                 </div>
 
-                <div className="absolute bottom-0 left-0 right-0 z-50 p-5 bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border-t border-gray-100 dark:border-gray-800">
+                <div className="absolute bottom-0 left-0 right-0 z-50 p-5 bg-white/95 backdrop-blur-md border-t border-gray-100">
                     <button 
+                        type="button"
                         onClick={handleShare}
                         disabled={isSharing}
-                        className="w-full bg-gray-900 hover:bg-black text-white py-3.5 rounded-2xl font-bold shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70 text-sm"
+                        className="w-full bg-gray-900 hover:bg-black text-white py-3.5 rounded-2xl font-bold shadow-lg flex items-center justify-center gap-2 transition-[background-color,transform] active:scale-[0.98] disabled:opacity-70 text-sm"
                     >
                         {isSharing ? (
                             <>
                                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                Gerando...
+                                Gerando…
                             </>
                         ) : (
                             <>
-                                <Share2 className="w-4 h-4" />
+                                <Share2 className="w-4 h-4" aria-hidden="true" />
                                 Compartilhar Extrato
                             </>
                         )}

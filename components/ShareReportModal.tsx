@@ -481,30 +481,32 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-label="Relatório WhatsApp" className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200 overscroll-contain">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose}></div>
 
-            <div className="relative bg-white dark:bg-[#16161A] border border-gray-200/80 dark:border-white/10 rounded-3xl w-full max-w-xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="relative bg-white border border-gray-200/80 rounded-3xl w-full max-w-xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
                 {/* Header */}
-                <div className="px-5 py-4 border-b border-gray-100 dark:border-white/5 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 flex items-center justify-center shrink-0 border border-gray-200/70 dark:border-gray-700">
-                            <Share2 className="w-4 h-4" />
+                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 border border-gray-200/70">
+                            <Share2 className="w-4 h-4" aria-hidden="true" />
                         </div>
-                        <div>
-                            <h3 className="text-base font-bold text-gray-900 dark:text-white leading-tight">
+                        <div className="min-w-0">
+                            <h3 className="text-base font-bold text-gray-900 leading-tight truncate">
                                 Relatório WhatsApp
                             </h3>
-                            <p className="text-xs text-gray-400">
+                            <p className="text-xs text-gray-400 truncate">
                                 Resumo único pronto para copiar ou enviar
                             </p>
                         </div>
                     </div>
                     <button
+                        type="button"
+                        aria-label="Fechar"
                         onClick={onClose}
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer shrink-0"
                     >
-                        <X className="w-4 h-4" />
+                        <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                 </div>
 

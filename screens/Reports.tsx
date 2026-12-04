@@ -1051,21 +1051,23 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             <header className="md:hidden bg-black text-white px-6 pt-8 pb-5 rounded-b-[40px] relative z-10 sticky top-0">
                 <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-3">
-                        <button onClick={onBack} className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center backdrop-blur-sm border border-white/20 hover:bg-white/20 transition-colors">
-                            <ArrowLeft className="w-5 h-5" />
+                        <button type="button" onClick={onBack} aria-label="Voltar" className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center backdrop-blur-sm border border-white/20 hover:bg-white/20 transition-colors">
+                            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
                         </button>
-                        <h1 className="text-xl font-bold tracking-tight">Dashboard</h1>
+                        <h1 className="text-xl font-bold tracking-tight">Painel de Controle</h1>
                     </div>
                     <div className="flex gap-2">
                         <button
+                            type="button"
                             onClick={() => setShowReportModal(true)}
                             className="p-2 bg-white/10 rounded-lg hover:bg-white/20 text-white transition active:scale-95"
                             title="Relatório WhatsApp"
+                            aria-label="Relatório WhatsApp"
                         >
-                            <Share2 className="w-5 h-5" />
+                            <Share2 className="w-5 h-5" aria-hidden="true" />
                         </button>
-                        <button onClick={exportToExcel} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition" title="Exportar Excel">
-                            <Download className="w-5 h-5" />
+                        <button type="button" onClick={exportToExcel} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition" title="Exportar Excel" aria-label="Exportar Excel">
+                            <Download className="w-5 h-5" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -1105,7 +1107,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                         {/* 1 - CARDS DE RESUMO FINANCEIRO (REDESIGNED STYLE) */}
                         <section className="space-y-4">
                             {/* 1.1 - Carteira Ativa (Main Card) */}
-                            <div className="bg-gray-900 dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-800 dark:border-gray-700 text-white">
+                            <div className="bg-gray-900 rounded-2xl p-6 shadow-sm border border-gray-800 text-white relative">
                                 <div>
                                     <div className="flex items-center gap-1.5 mb-2 group/tooltip">
                                         <p className="text-gray-400 text-[10px] font-bold uppercase tracking-wider">Carteira Ativa</p>
@@ -2190,22 +2192,22 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                                                                 <td className="py-3 text-xs text-gray-500 font-medium">
                                                                     {item.frequency}
                                                                 </td>
-                                                                <td className="py-3 text-right font-medium text-gray-600 dark:text-gray-300">
+                                                                <td className="py-3 text-right font-medium text-gray-600 tabular-nums">
                                                                     R$ {item.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 </td>
-                                                                <td className="py-3 text-right font-medium text-gray-900 dark:text-white">
+                                                                <td className="py-3 text-right font-medium text-gray-900 tabular-nums">
                                                                     R$ {item.contractTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 </td>
-                                                                <td className="py-3 text-right font-bold text-teal-600 dark:text-teal-400 whitespace-nowrap">
+                                                                <td className="py-3 text-right font-bold text-teal-600 tabular-nums whitespace-nowrap">
                                                                     R$ {item.expectedProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                     <span className="text-[10px] ml-1 opacity-70 font-normal">
                                                                         (+{item.profitMargin.toFixed(0)}%)
                                                                     </span>
                                                                 </td>
-                                                                <td className="py-3 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                                                                <td className="py-3 text-right font-bold text-emerald-600 tabular-nums whitespace-nowrap">
                                                                     R$ {item.realizedProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 </td>
-                                                                <td className="py-3 text-right font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                                                                <td className="py-3 text-right font-bold text-indigo-600 tabular-nums whitespace-nowrap">
                                                                     R$ {item.pendingProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 </td>
                                                                 <td className="py-3 text-center">
@@ -2236,29 +2238,29 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                                                             <td className="py-3.5 pl-2 text-gray-900 dark:text-white" colSpan={2}>
                                                                 TOTAL ({filteredClientProfitList.length} contratos)
                                                             </td>
-                                                            <td className="py-3.5 text-right text-gray-900 dark:text-white font-mono">
+                                                            <td className="py-3.5 text-right text-gray-900 tabular-nums">
                                                                 R$ {profitTotals.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                             </td>
-                                                            <td className="py-3.5 text-right text-gray-900 dark:text-white font-mono">
+                                                            <td className="py-3.5 text-right text-gray-900 tabular-nums">
                                                                 R$ {profitTotals.contractTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                             </td>
-                                                            <td className="py-3.5 text-right text-teal-600 dark:text-teal-400 font-mono whitespace-nowrap">
+                                                            <td className="py-3.5 text-right text-teal-600 tabular-nums whitespace-nowrap">
                                                                 R$ {profitTotals.expectedProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 {profitTotals.amount > 0 && (
-                                                                    <span className="text-[10px] ml-1 opacity-75 font-sans font-bold">
+                                                                    <span className="text-[10px] ml-1 opacity-75 font-bold">
                                                                         (+{((profitTotals.expectedProfit / profitTotals.amount) * 100).toFixed(1)}%)
                                                                     </span>
                                                                 )}
                                                             </td>
-                                                            <td className="py-3.5 text-right text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
+                                                            <td className="py-3.5 text-right text-emerald-600 tabular-nums whitespace-nowrap">
                                                                 R$ {profitTotals.realizedProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 {profitTotals.amount > 0 && (
-                                                                    <span className="text-[10px] ml-1 opacity-75 font-sans font-bold">
+                                                                    <span className="text-[10px] ml-1 opacity-75 font-bold">
                                                                         (+{((profitTotals.realizedProfit / profitTotals.amount) * 100).toFixed(1)}%)
                                                                     </span>
                                                                 )}
                                                             </td>
-                                                            <td className="py-3.5 text-right text-indigo-600 dark:text-indigo-400 font-mono">
+                                                            <td className="py-3.5 text-right text-indigo-600 tabular-nums">
                                                                 R$ {profitTotals.pendingProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                             </td>
                                                             <td></td>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Users, Wallet, User, Plus, X } from 'lucide-react';
+import { Home, Users, Wallet, User, Plus } from 'lucide-react';
 import { ViewState } from '../types';
 
 interface BottomNavProps {
@@ -25,70 +25,88 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentView, onNavigate, i
             )}
 
             {/* FAB Menu */}
-            <div className={`fixed bottom-28 left-1/2 transform -translate-x-1/2 z-40 flex flex-row gap-3 w-[min(90vw,400px)] transition-all duration-300 ${isMenuOpen ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-10 scale-90 pointer-events-none'}`}>
+            <div
+                aria-hidden={!isMenuOpen}
+                className={`fixed bottom-28 left-1/2 -translate-x-1/2 z-40 flex flex-row gap-3 w-[min(90vw,400px)] transition-[opacity,transform] duration-200 ${isMenuOpen ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-10 scale-90 pointer-events-none'}`}
+            >
                 <button
+                    type="button"
+                    tabIndex={isMenuOpen ? 0 : -1}
                     onClick={() => { setIsMenuOpen(false); onNavigate('new-loan'); }}
-                    className="flex-1 flex flex-row items-center justify-center gap-2 bg-white dark:bg-gray-800 text-primary dark:text-white px-3 py-3 rounded-2xl shadow-2xl font-bold hover:bg-gray-50 active:scale-95 transition-all border border-gray-100 dark:border-gray-700"
+                    className="flex-1 flex flex-row items-center justify-center gap-2 bg-white text-primary px-3 py-3 rounded-2xl shadow-2xl font-bold hover:bg-gray-50 active:scale-95 transition-[background-color,transform] border border-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/30"
                 >
-                    <Wallet className="w-5 h-5 text-secondary shrink-0" />
-                    <span className="text-[10px] leading-none whitespace-nowrap">Novo Empréstimo</span>
+                    <Wallet className="w-5 h-5 text-secondary shrink-0" aria-hidden="true" />
+                    <span className="text-[11px] leading-none whitespace-nowrap">Novo Empréstimo</span>
                 </button>
                 <button
+                    type="button"
+                    tabIndex={isMenuOpen ? 0 : -1}
                     onClick={() => { setIsMenuOpen(false); onNavigate('new-client'); }}
-                    className="flex-1 flex flex-row items-center justify-center gap-2 bg-white dark:bg-gray-800 text-primary dark:text-white px-3 py-3 rounded-2xl shadow-2xl font-bold hover:bg-gray-50 active:scale-95 transition-all border border-gray-100 dark:border-gray-700"
+                    className="flex-1 flex flex-row items-center justify-center gap-2 bg-white text-primary px-3 py-3 rounded-2xl shadow-2xl font-bold hover:bg-gray-50 active:scale-95 transition-[background-color,transform] border border-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/30"
                 >
-                    <Users className="w-5 h-5 text-accent-blue shrink-0" />
-                    <span className="text-[10px] leading-none whitespace-nowrap">Novo Cliente</span>
+                    <Users className="w-5 h-5 text-accent-blue shrink-0" aria-hidden="true" />
+                    <span className="text-[11px] leading-none whitespace-nowrap">Novo Cliente</span>
                 </button>
             </div>
 
             {/* Bottom Nav Bar */}
-            <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-[#1A1A1A] border-t border-gray-200 dark:border-gray-800 pb-safe pt-2 px-6 pb-6 z-50">
+            <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 pt-2 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] z-50">
                 <div className="flex justify-between items-center max-w-sm mx-auto">
                     <button
+                        type="button"
+                        aria-current={currentView === 'dashboard' ? 'page' : undefined}
                         onClick={() => onNavigate('dashboard')}
-                        className={`flex flex-col items-center justify-center w-12 h-12 transition-colors ${currentView === 'dashboard' ? 'text-primary dark:text-white' : 'text-gray-400 dark:text-gray-500 hover:text-primary dark:hover:text-white'}`}
+                        className={`flex flex-col items-center justify-center min-w-[52px] h-12 transition-colors rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 ${currentView === 'dashboard' ? 'text-primary' : 'text-gray-400 hover:text-primary'}`}
                     >
-                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'dashboard' ? 'bg-primary/10 dark:bg-white/10' : ''}`}>
-                            <Home className="w-5 h-5" />
+                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'dashboard' ? 'bg-primary/10' : ''}`}>
+                            <Home className="w-5 h-5" aria-hidden="true" />
                         </div>
                         <span className="text-[10px] font-medium">Início</span>
                     </button>
 
                     <button
+                        type="button"
+                        aria-current={currentView === 'clients' ? 'page' : undefined}
                         onClick={() => onNavigate('clients')}
-                        className={`flex flex-col items-center justify-center w-12 h-12 transition-colors ${currentView === 'clients' ? 'text-primary dark:text-white' : 'text-gray-400 dark:text-gray-500 hover:text-primary dark:hover:text-white'}`}
+                        className={`flex flex-col items-center justify-center min-w-[52px] h-12 transition-colors rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 ${currentView === 'clients' ? 'text-primary' : 'text-gray-400 hover:text-primary'}`}
                     >
-                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'clients' ? 'bg-primary/10 dark:bg-white/10' : ''}`}>
-                            <Users className="w-5 h-5" />
+                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'clients' ? 'bg-primary/10' : ''}`}>
+                            <Users className="w-5 h-5" aria-hidden="true" />
                         </div>
                         <span className="text-[10px] font-medium">Clientes</span>
                     </button>
 
                     {/* FAB Trigger */}
                     <button
+                        type="button"
+                        aria-label={isMenuOpen ? 'Fechar menu rápido' : 'Abrir menu rápido'}
+                        aria-expanded={isMenuOpen}
                         onClick={() => setIsMenuOpen(!isMenuOpen)}
-                        className={`relative -top-5 bg-primary text-white w-14 h-14 rounded-full shadow-lg shadow-primary/40 flex items-center justify-center transform transition duration-200 ${isMenuOpen ? 'rotate-45 bg-red-500' : 'active:scale-95 hover:scale-105'}`}
+                        className={`relative -top-5 bg-primary text-white w-14 h-14 rounded-full shadow-lg shadow-primary/40 flex items-center justify-center transform transition-[transform,background-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-gray-900 ${isMenuOpen ? 'rotate-45 bg-red-500' : 'active:scale-95 hover:scale-105'}`}
                     >
-                        {isMenuOpen ? <Plus className="w-7 h-7" /> : <Plus className="w-7 h-7" />}
+                        <Plus className="w-7 h-7" aria-hidden="true" />
                     </button>
 
                     <button
+                        type="button"
+                        aria-current={currentView === 'loans' ? 'page' : undefined}
                         onClick={() => onNavigate('loans')}
-                        className={`flex flex-col items-center justify-center w-12 h-12 transition-colors ${currentView === 'loans' ? 'text-primary dark:text-white' : 'text-gray-400 dark:text-gray-500 hover:text-primary dark:hover:text-white'}`}
+                        className={`flex flex-col items-center justify-center min-w-[56px] h-12 transition-colors rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 ${currentView === 'loans' ? 'text-primary' : 'text-gray-400 hover:text-primary'}`}
                     >
-                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'loans' ? 'bg-primary/10 dark:bg-white/10' : ''}`}>
-                            <Wallet className="w-5 h-5" />
+                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'loans' ? 'bg-primary/10' : ''}`}>
+                            <Wallet className="w-5 h-5" aria-hidden="true" />
                         </div>
                         <span className="text-[10px] font-medium">Empréstimos</span>
                     </button>
 
                     <button
+                        type="button"
+                        aria-current={currentView === 'profile' ? 'page' : undefined}
                         onClick={() => onNavigate('profile')}
-                        className={`flex flex-col items-center justify-center w-12 h-12 transition-colors ${currentView === 'profile' ? 'text-primary dark:text-white' : 'text-gray-400 dark:text-gray-500 hover:text-primary dark:hover:text-white'}`}
+                        className={`flex flex-col items-center justify-center min-w-[52px] h-12 transition-colors rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 ${currentView === 'profile' ? 'text-primary' : 'text-gray-400 hover:text-primary'}`}
                     >
-                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'profile' ? 'bg-primary/10 dark:bg-white/10' : ''}`}>
-                            <User className="w-5 h-5" />
+                        <div className={`mb-1 p-1.5 rounded-full transition-colors ${currentView === 'profile' ? 'bg-primary/10' : ''}`}>
+                            <User className="w-5 h-5" aria-hidden="true" />
                         </div>
                         <span className="text-[10px] font-medium">Perfil</span>
                     </button>

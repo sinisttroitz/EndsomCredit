@@ -312,9 +312,9 @@ export const ClientRegistration: React.FC<Props> = ({ token }) => {
                     <div className="grid grid-cols-3 gap-3">
                         {docPreviews.map((p, i) => (
                             <div key={i} className="relative aspect-square rounded-2xl overflow-hidden shadow-sm group">
-                                <img src={p} className="w-full h-full object-cover" />
-                                <button onClick={() => { setDocFiles(f => f.filter((_, j) => j !== i)); setDocPreviews(f => f.filter((_, j) => j !== i)); }}
-                                    className="absolute top-1 right-1 p-1.5 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"><X className="w-3 h-3" /></button>
+                                <img src={p} alt="Documento anexado" className="w-full h-full object-cover" />
+                                <button type="button" aria-label="Remover documento" onClick={() => { setDocFiles(f => f.filter((_, j) => j !== i)); setDocPreviews(f => f.filter((_, j) => j !== i)); }}
+                                    className="absolute top-1 right-1 p-1.5 bg-red-500 text-white rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"><X className="w-3 h-3" aria-hidden="true" /></button>
                             </div>
                         ))}
                     </div>

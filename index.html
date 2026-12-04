@@ -1,19 +1,23 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>AgiCred</title>
-    <link rel="icon" type="image/webp" href="https://wjltsjvdcbrbsunpsqwz.supabase.co/storage/v1/object/public/system/favicon.webp" />
+    <link rel="icon" type="image/webp"
+        href="https://wjltsjvdcbrbsunpsqwz.supabase.co/storage/v1/object/public/system/favicon.webp" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#F3F4F6" />
+    <meta name="color-scheme" content="light" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="AgiCred" />
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet" />
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -46,41 +50,160 @@
         };
     </script>
     <style>
-        html, body {
+        html,
+        body {
             margin: 0;
             padding: 0;
             height: 100%;
+            color-scheme: light;
             touch-action: manipulation;
         }
+
         @media (max-width: 767px) {
-            input, select, textarea {
+
+            input,
+            select,
+            textarea {
                 font-size: 16px !important;
             }
         }
+
         body {
             font-family: 'Inter', sans-serif;
             background: #FFFFFF;
         }
+
+        table,
+        td,
+        th,
+        .font-numbers,
+        .font-values {
+            font-variant-numeric: tabular-nums;
+        }
+
         .font-numbers {
             font-family: 'Inter', sans-serif;
         }
+
         .font-values {
             font-family: 'Inter', sans-serif;
             font-weight: 700;
         }
+
         .no-scrollbar::-webkit-scrollbar {
             display: none;
         }
+
         .no-scrollbar {
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
+
         /* Dashboard background color */
         .bg-background-light {
             background-color: #F3F4F6 !important;
         }
+
+        /* Animações nativas fluidas (compatível com classes animate-in + transições de tela) */
+        @keyframes agi-enter {
+            from {
+                opacity: var(--agi-enter-opacity, 1);
+                transform: translate3d(var(--agi-enter-x, 0), var(--agi-enter-y, 0), 0) scale(var(--agi-enter-scale, 1));
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        @keyframes agi-page-enter {
+            from {
+                opacity: 0;
+                transform: translate3d(0, 6px, 0);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        .animate-in {
+            animation: agi-enter var(--agi-anim-duration, 200ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        .page-enter {
+            animation: agi-page-enter 190ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        }
+
+        .fade-in {
+            --agi-enter-opacity: 0;
+        }
+
+        .zoom-in {
+            --agi-enter-scale: 0.94;
+        }
+
+        .zoom-in-95 {
+            --agi-enter-scale: 0.96;
+        }
+
+        @media (min-width: 640px) {
+            .sm\:zoom-in-95 {
+                --agi-enter-scale: 0.96;
+            }
+        }
+
+        .slide-in-from-top {
+            --agi-enter-y: -14px;
+        }
+
+        .slide-in-from-top-2 {
+            --agi-enter-y: -8px;
+        }
+
+        .slide-in-from-bottom {
+            --agi-enter-y: 18px;
+        }
+
+        .slide-in-from-bottom-2 {
+            --agi-enter-y: 8px;
+        }
+
+        .slide-in-from-bottom-4 {
+            --agi-enter-y: 16px;
+        }
+
+        .slide-in-from-right-4 {
+            --agi-enter-x: 14px;
+        }
+
+        .animate-in.duration-150 {
+            --agi-anim-duration: 150ms;
+        }
+
+        .animate-in.duration-200 {
+            --agi-anim-duration: 200ms;
+        }
+
+        .animate-in.duration-300 {
+            --agi-anim-duration: 260ms;
+        }
+
+        .animate-in.duration-500 {
+            --agi-anim-duration: 380ms;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .animate-in,
+            .page-enter {
+                animation: none !important;
+            }
+        }
     </style>
-<script type="importmap">
+    <script type="importmap">
 {
   "imports": {
     "lucide-react": "https://esm.sh/lucide-react@^0.563.0",
@@ -91,26 +214,28 @@
   }
 }
 </script>
-<link rel="stylesheet" href="/index.css">
+    <link rel="stylesheet" href="/index.css">
 </head>
+
 <body>
     <div id="root"></div>
-<script type="module" src="/index.tsx"></script>
-<script>
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            navigator.serviceWorker
-                .register('/sw.js', { updateViaCache: 'none' })
-                .then((reg) => {
-                    document.addEventListener('visibilitychange', () => {
-                        if (document.visibilityState === 'visible') {
-                            reg.update().catch(() => {});
-                        }
-                    });
-                })
-                .catch(() => {});
-        });
-    }
-</script>
+    <script type="module" src="/index.tsx"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker
+                    .register('/sw.js', { updateViaCache: 'none' })
+                    .then((reg) => {
+                        document.addEventListener('visibilitychange', () => {
+                            if (document.visibilityState === 'visible') {
+                                reg.update().catch(() => { });
+                            }
+                        });
+                    })
+                    .catch(() => { });
+            });
+        }
+    </script>
 </body>
+
 </html>

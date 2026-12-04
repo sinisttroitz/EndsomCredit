@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { ArrowLeft, ChevronLeft, MoreHorizontal, Check, Clock, Circle, Banknote, FileText, X, PlusCircle, AlertTriangle, Share2, Trash2, QrCode, Copy, Calendar, RefreshCw, Edit2, Plus, Minus, Wallet, TrendingDown, ChevronRight, HelpCircle, Info, Calculator, XCircle, Link2, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, MoreHorizontal, Check, CheckCheck, Clock, Circle, Banknote, FileText, Receipt, X, PlusCircle, AlertTriangle, Share2, Trash2, QrCode, Copy, Calendar, RefreshCw, ArrowLeftRight, Edit2, Plus, Minus, Wallet, TrendingDown, ChevronRight, HelpCircle, Info, Calculator, XCircle, Link2, ExternalLink, CheckCircle2 } from 'lucide-react';
 import { generatePixPayload } from '../utils/pixUtils';
 import { openWhatsApp } from '../utils/whatsappUtils';
 import { createPortalLink } from '../utils/portalUtils';
@@ -2294,6 +2294,148 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
             </div>
         );
     };
+    const isBatchEligible = loan.status !== 'paid' && ((loan.frequency !== 'Mensal' && loan.frequency !== 'Quinzenal') || (loan.installments || 1) > 1) && loan.frequency !== 'Aluguel';
+
+    const openPaymentModal = () => {
+        if (loan.frequency === 'Aluguel') {
+            setShowAluguelPaymentModal(true);
+        } else if ((loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1) {
+            setShowMensalPaymentModal(true);
+        } else {
+            setShowPaymentModal(true);
+        }
+    };
+
+    const handleOpenPortalLink = async () => {
+        setShowPortalLinkModal(true);
+        setPortalLinkLoading(true);
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+            const tk = await createPortalLink(loan.id, user.id);
+            if (tk) {
+                setPortalLink(`${window.location.origin}/acompanhar/${tk}`);
+            }
+        } catch (e) { console.error(e); }
+        finally { setPortalLinkLoading(false); }
+    };
+
+    const renderActionButtons = () => {
+        if (isSelectionMode) {
+            return (
+                <div className="space-y-3">
+                    <button
+                        onClick={handleBatchPayment}
+                        disabled={processing || selectedInstallments.length === 0}
+                        className="w-full bg-[#042347] hover:bg-[#062d5b] dark:bg-white dark:text-gray-900 text-white py-3.5 px-4 rounded-2xl font-semibold text-[15px] shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+                    >
+                        {processing ? 'Processando...' : `Confirmar Pagamentos (${selectedInstallments.length})`}
+                    </button>
+                    <button
+                        onClick={toggleSelectionMode}
+                        className="w-full bg-white dark:bg-card-dark border border-gray-200/80 dark:border-gray-800 text-gray-600 dark:text-gray-300 py-3 px-4 rounded-2xl font-medium transition-all active:scale-[0.98] text-sm cursor-pointer"
+                    >
+                        Cancelar Seleção
+                    </button>
+                </div>
+            );
+        }
+
+        return (
+            <div className="space-y-3">
+                {loan.status !== 'paid' && (
+                    <button
+                        onClick={openPaymentModal}
+                        disabled={processing}
+                        className="w-full bg-[#042347] hover:bg-[#062d5b] dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 py-3.5 px-4 rounded-2xl font-semibold text-[15px] shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2.5 cursor-pointer"
+                    >
+                        <Wallet className="w-[18px] h-[18px] stroke-[2.1]" />
+                        <span>Registrar pagamento</span>
+                    </button>
+                )}
+
+                <div className={`grid gap-2.5 ${isBatchEligible ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                    {isBatchEligible && (
+                        <button
+                            onClick={toggleSelectionMode}
+                            className="bg-white dark:bg-card-dark border border-gray-200/80 dark:border-gray-800 hover:bg-gray-50/80 dark:hover:bg-gray-800/60 rounded-2xl py-3.5 px-2 flex flex-col items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all active:scale-[0.97] cursor-pointer"
+                        >
+                            <CheckCheck className="w-[18px] h-[18px] text-gray-800 dark:text-gray-200 stroke-[2]" />
+                            <span className="text-[12px] font-medium text-gray-900 dark:text-gray-100 leading-tight text-center">
+                                Em lote
+                            </span>
+                        </button>
+                    )}
+
+                    <button
+                        onClick={() => setShowReceiptModal(true)}
+                        className="bg-white dark:bg-card-dark border border-gray-200/80 dark:border-gray-800 hover:bg-gray-50/80 dark:hover:bg-gray-800/60 rounded-2xl py-3.5 px-2 flex flex-col items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all active:scale-[0.97] cursor-pointer"
+                    >
+                        <Receipt className="w-[18px] h-[18px] text-gray-800 dark:text-gray-200 stroke-[2]" />
+                        <span className="text-[12px] font-medium text-gray-900 dark:text-gray-100 leading-tight text-center">
+                            Comprovante
+                        </span>
+                    </button>
+
+                    {loan.status !== 'paid' ? (
+                        <button
+                            onClick={handleOpenPortalLink}
+                            className="bg-white dark:bg-card-dark border border-gray-200/80 dark:border-gray-800 hover:bg-gray-50/80 dark:hover:bg-gray-800/60 rounded-2xl py-3.5 px-2 flex flex-col items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all active:scale-[0.97] cursor-pointer"
+                        >
+                            <Link2 className="w-[18px] h-[18px] text-blue-600 dark:text-blue-400 stroke-[2.2]" />
+                            <span className="text-[12px] font-medium text-gray-900 dark:text-gray-100 leading-tight text-center">
+                                Link cliente
+                            </span>
+                        </button>
+                    ) : (
+                        <button
+                            onClick={handleNewLoan}
+                            className="bg-white dark:bg-card-dark border border-gray-200/80 dark:border-gray-800 hover:bg-gray-50/80 dark:hover:bg-gray-800/60 rounded-2xl py-3.5 px-2 flex flex-col items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all active:scale-[0.97] cursor-pointer"
+                        >
+                            <PlusCircle className="w-[18px] h-[18px] text-emerald-600 dark:text-emerald-400 stroke-[2]" />
+                            <span className="text-[12px] font-medium text-gray-900 dark:text-gray-100 leading-tight text-center">
+                                Novo empréstimo
+                            </span>
+                        </button>
+                    )}
+                </div>
+
+                {loan.status !== 'paid' && (
+                    <div className="bg-white dark:bg-card-dark border border-gray-200/80 dark:border-gray-800 rounded-2xl divide-y divide-gray-100 dark:divide-gray-800 overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                        {loan.frequency === 'Diária' && (
+                            <button
+                                onClick={handleOpenRenegotiation}
+                                className={`w-full px-4 py-3.5 flex items-center justify-between text-left transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-800/50 active:bg-gray-100/70 cursor-pointer ${isRenegotiation
+                                    ? 'text-gray-900 dark:text-gray-100'
+                                    : 'text-gray-400 dark:text-zinc-500 opacity-60'
+                                    }`}
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <ArrowLeftRight className="w-[18px] h-[18px] stroke-[2] shrink-0" />
+                                    <span className="text-[14px] font-medium truncate">
+                                        Proposta de renegociação
+                                    </span>
+                                </div>
+                                <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
+                            </button>
+                        )}
+
+                        <button
+                            onClick={() => setShowDeleteModal(true)}
+                            className="w-full px-4 py-3.5 flex items-center justify-between text-left text-red-600 dark:text-red-400 transition-colors hover:bg-red-50/40 dark:hover:bg-red-950/20 active:bg-red-50/70 cursor-pointer"
+                        >
+                            <div className="flex items-center gap-3 min-w-0">
+                                <Trash2 className="w-[18px] h-[18px] stroke-[2] shrink-0" />
+                                <span className="text-[14px] font-medium truncate">
+                                    Excluir empréstimo
+                                </span>
+                            </div>
+                        </button>
+                    </div>
+                )}
+            </div>
+        );
+    };
     const paidCount = installmentsList.filter(i => i.status === 'paid').length;
     const totalCount = installmentsList.length;
 
@@ -2591,308 +2733,171 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                     </div>
 
                     {/* History & Timeline */}
-                    <div className="bg-card-light dark:bg-card-dark p-6 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 mb-6">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-                            <div>
-                                <h3 className="text-sm font-bold text-primary dark:text-white">
-                                    {isMensal ? 'Controle do Empréstimo Mensal' : (isAluguel ? 'Histórico de Diárias' : 'Cronograma & Extrato')}
-                                </h3>
-                                {isMensal && (
-                                    <p className="text-[11px] text-gray-400 mt-0.5">
-                                        {renewalsCount > 0
-                                            ? `${renewalsCount} renovação(ões) • R$ ${totalInterestFromEvents.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em juros`
-                                            : '1º ciclo (nenhuma renovação ainda)'}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2">
-                                <div className="bg-gray-100 dark:bg-gray-800 p-1 rounded-xl flex items-center border border-gray-200 dark:border-gray-700/60">
-                                    <button
-                                        onClick={() => setViewMode('schedule')}
-                                        className={`py-1 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'schedule'
-                                            ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
-                                            : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
-                                            }`}
-                                    >
-                                        {isMensal ? 'Ciclo' : 'Parcelas'}
-                                    </button>
-                                    <button
-                                        onClick={() => setViewMode('timeline')}
-                                        className={`py-1 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${viewMode === 'timeline'
-                                            ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
-                                            : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
-                                            }`}
-                                    >
-                                        <span>Extrato ({timelineEvents.length})</span>
-                                    </button>
+                    <div className="bg-card-light dark:bg-card-dark rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 mb-6 overflow-hidden">
+                        <div className="p-6">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+                                <div>
+                                    <h3 className="text-sm font-bold text-primary dark:text-white">
+                                        {isMensal ? 'Controle do Empréstimo Mensal' : (isAluguel ? 'Histórico de Diárias' : 'Cronograma & Extrato')}
+                                    </h3>
+                                    {isMensal && (
+                                        <p className="text-[11px] text-gray-400 mt-0.5">
+                                            {renewalsCount > 0
+                                                ? `${renewalsCount} renovação(ões) • R$ ${totalInterestFromEvents.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em juros`
+                                                : '1º ciclo (nenhuma renovação ainda)'}
+                                        </p>
+                                    )}
                                 </div>
 
-                                {!isSelectionMode && !isAluguel && viewMode === 'schedule' && (
-                                    <span
-                                        className="text-xs text-accent-blue font-medium cursor-pointer ml-auto"
-                                        onClick={() => setShowAllInstallments(!showAllInstallments)}
-                                    >
-                                        {showAllInstallments ? 'Ver menos' : 'Ver tudo'}
-                                    </span>
-                                )}
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="bg-gray-100 dark:bg-gray-800 p-1 rounded-xl flex items-center border border-gray-200 dark:border-gray-700/60">
+                                        <button
+                                            onClick={() => setViewMode('schedule')}
+                                            className={`py-1 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'schedule'
+                                                ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
+                                                : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+                                                }`}
+                                        >
+                                            {isMensal ? 'Ciclo' : 'Parcelas'}
+                                        </button>
+                                        <button
+                                            onClick={() => setViewMode('timeline')}
+                                            className={`py-1 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${viewMode === 'timeline'
+                                                ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
+                                                : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+                                                }`}
+                                        >
+                                            <span>Extrato ({timelineEvents.length})</span>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
+
+                            {viewMode === 'timeline' ? (
+                                renderTimelineView()
+                            ) : (
+                                <div className="relative space-y-6">
+                                    <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-gray-100 dark:bg-gray-700"></div>
+
+                                    {isAluguel && olderPaidAluguelList.length > 0 && (
+                                        <div
+                                            onClick={() => setShowOlderPaidAluguel(!showOlderPaidAluguel)}
+                                            className="p-3 bg-gray-50 dark:bg-gray-800/60 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 flex items-center justify-between cursor-pointer transition-all mb-4"
+                                        >
+                                            <div className="flex items-center gap-2.5">
+                                                <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs">
+                                                    <Check className="w-3.5 h-3.5" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                                                        {olderPaidAluguelList.length} diárias anteriores quitadas
+                                                    </p>
+                                                    <p className="text-[10px] text-gray-400">
+                                                        R$ {(olderPaidAluguelList.reduce((acc, i) => acc + i.value, 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pagos anteriormente
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <span className="text-[11px] font-bold text-primary dark:text-white flex items-center gap-1">
+                                                {showOlderPaidAluguel ? 'Recolher' : 'Ver todas'}
+                                                <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showOlderPaidAluguel ? 'rotate-90' : ''}`} />
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {(isAluguel
+                                        ? visibleAluguelList
+                                        : (showAllInstallments || isSelectionMode ? installmentsList : installmentsList.slice(0, 5))
+                                    ).map((inst) => (
+                                        <div
+                                            key={inst.number}
+                                            className={`relative flex items-center gap-4 transition-all duration-200 ${inst.status !== 'paid' ? 'cursor-pointer active:scale-[0.99]' : 'cursor-pointer active:scale-[0.99]'}`}
+                                            onClick={() => {
+                                                if (isSelectionMode && inst.status !== 'paid') {
+                                                    toggleInstallmentSelection(inst.number);
+                                                } else if (!isSelectionMode) {
+                                                    setSelectedInstallmentForDetail(inst);
+                                                }
+                                            }}
+                                        >
+                                            {isSelectionMode ? (
+                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-colors ${inst.status === 'paid' ? 'border-gray-200 bg-gray-100 opacity-50' :
+                                                    selectedInstallments.includes(inst.number) ? 'border-primary bg-primary text-white' : 'border-gray-300'
+                                                    }`}>
+                                                    {inst.status === 'paid' ? <Check className="w-4 h-4 text-gray-400" /> :
+                                                        selectedInstallments.includes(inst.number) && <Check className="w-4 h-4" />}
+                                                </div>
+                                            ) : (
+                                                <div className={`z-10 w-8 h-8 rounded-full flex items-center justify-center text-white ring-4 ring-white dark:ring-card-dark ${inst.status === 'paid' ? 'bg-secondary' :
+                                                    inst.status === 'late' ? 'bg-danger' :
+                                                        inst.status === 'pending' ? 'bg-accent-blue' : 'bg-gray-200 dark:bg-gray-700 text-gray-500'
+                                                    }`}>
+                                                    {inst.status === 'paid' ? <Check className="w-4 h-4" /> :
+                                                        inst.status === 'future' ? <Circle className="w-4 h-4" /> :
+                                                            <Clock className="w-4 h-4" />}
+                                                </div>
+                                            )}
+
+                                            <div className={`flex-1 min-w-0 flex justify-between items-center gap-2 ${inst.status === 'future' && !isSelectionMode ? 'opacity-60' : ''}`}>
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-bold text-primary truncate">{isAluguel ? 'Diária' : 'Parcela'} {String(inst.number).padStart(2, '0')}</p>
+                                                    <p className="text-[10px] text-text-sub-light">
+                                                        {inst.status === 'paid' ? `Paga` :
+                                                            inst.status === 'late' ? `Vencido desde ${(inst.originalDate || inst.date).toLocaleDateString('pt-BR')}` :
+                                                                inst.status === 'pending' ? `Vence em ${inst.date.toLocaleDateString('pt-BR')}` :
+                                                                    `Prevista para ${inst.date.toLocaleDateString('pt-BR')}`}
+                                                    </p>
+                                                </div>
+                                                <div className="text-right shrink-0 tabular-nums">
+                                                    <div className="flex flex-col items-end gap-0.5 mb-1">
+                                                        {Boolean(inst.accumulatedInterest && inst.accumulatedInterest > 0.01 && inst.originalValue && Math.abs(inst.value - inst.originalValue) > 0.01) && (
+                                                            <span className="text-[10px] text-gray-400 line-through">
+                                                                R$ {inst.originalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            </span>
+                                                        )}
+                                                        {Boolean(inst.accumulatedInterest && inst.accumulatedInterest > 0.01) && (
+                                                            <span className="text-[10px] text-red-500/80 font-medium">
+                                                                + Juros R$ {inst.accumulatedInterest.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            </span>
+                                                        )}
+                                                        {inst.fine && (
+                                                            <span className="text-[10px] text-red-500/80 font-medium">
+                                                                + Multa {inst.fine.fine_type === 'percent' ? `${inst.fine.fine_value}%` : `R$ ${inst.fine.fine_value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <div className={`flex items-baseline gap-1 ${inst.status === 'paid' ? 'text-secondary' :
+                                                            inst.status === 'late' ? 'text-danger' :
+                                                                inst.status === 'pending' ? 'text-accent-blue' : 'text-gray-500'
+                                                            }`}>
+                                                            <span className="text-xs font-medium opacity-70">R$</span>
+                                                            <span className="text-lg font-bold">
+                                                                {inst.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            </span>
+                                                        </div>
+                                                        {/* Fine button removed from here */}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
-                        {viewMode === 'timeline' ? (
-                            renderTimelineView()
-                        ) : (
-                            <div className="relative space-y-6">
-                                <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-gray-100 dark:bg-gray-700"></div>
-
-                                {isAluguel && olderPaidAluguelList.length > 0 && (
-                                    <div
-                                        onClick={() => setShowOlderPaidAluguel(!showOlderPaidAluguel)}
-                                        className="p-3 bg-gray-50 dark:bg-gray-800/60 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 flex items-center justify-between cursor-pointer transition-all mb-4"
-                                    >
-                                        <div className="flex items-center gap-2.5">
-                                            <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs">
-                                                <Check className="w-3.5 h-3.5" />
-                                            </div>
-                                            <div>
-                                                <p className="text-xs font-bold text-gray-800 dark:text-gray-200">
-                                                    {olderPaidAluguelList.length} diárias anteriores quitadas
-                                                </p>
-                                                <p className="text-[10px] text-gray-400">
-                                                    R$ {(olderPaidAluguelList.reduce((acc, i) => acc + i.value, 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pagos anteriormente
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <span className="text-[11px] font-bold text-primary dark:text-white flex items-center gap-1">
-                                            {showOlderPaidAluguel ? 'Recolher' : 'Ver todas'}
-                                            <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showOlderPaidAluguel ? 'rotate-90' : ''}`} />
-                                        </span>
-                                    </div>
-                                )}
-
-                                {(isAluguel
-                                    ? visibleAluguelList
-                                    : (showAllInstallments || isSelectionMode ? installmentsList : installmentsList.slice(0, 5))
-                                ).map((inst) => (
-                                    <div
-                                        key={inst.number}
-                                        className={`relative flex items-center gap-4 transition-all duration-200 ${inst.status !== 'paid' ? 'cursor-pointer active:scale-[0.99]' : 'cursor-pointer active:scale-[0.99]'}`}
-                                        onClick={() => {
-                                            if (isSelectionMode && inst.status !== 'paid') {
-                                                toggleInstallmentSelection(inst.number);
-                                            } else if (!isSelectionMode) {
-                                                setSelectedInstallmentForDetail(inst);
-                                            }
-                                        }}
-                                    >
-                                        {isSelectionMode ? (
-                                            <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-colors ${inst.status === 'paid' ? 'border-gray-200 bg-gray-100 opacity-50' :
-                                                selectedInstallments.includes(inst.number) ? 'border-primary bg-primary text-white' : 'border-gray-300'
-                                                }`}>
-                                                {inst.status === 'paid' ? <Check className="w-4 h-4 text-gray-400" /> :
-                                                    selectedInstallments.includes(inst.number) && <Check className="w-4 h-4" />}
-                                            </div>
-                                        ) : (
-                                            <div className={`z-10 w-8 h-8 rounded-full flex items-center justify-center text-white ring-4 ring-white dark:ring-card-dark ${inst.status === 'paid' ? 'bg-secondary' :
-                                                inst.status === 'late' ? 'bg-danger' :
-                                                    inst.status === 'pending' ? 'bg-accent-blue' : 'bg-gray-200 dark:bg-gray-700 text-gray-500'
-                                                }`}>
-                                                {inst.status === 'paid' ? <Check className="w-4 h-4" /> :
-                                                    inst.status === 'future' ? <Circle className="w-4 h-4" /> :
-                                                        <Clock className="w-4 h-4" />}
-                                            </div>
-                                        )}
-
-                                        <div className={`flex-1 flex justify-between items-center ${inst.status === 'future' && !isSelectionMode ? 'opacity-60' : ''}`}>
-                                            <div>
-                                                <p className="text-sm font-bold text-primary dark:text-white">{isAluguel ? 'Diária' : 'Parcela'} {String(inst.number).padStart(2, '0')}</p>
-                                                <p className="text-[10px] text-text-sub-light dark:text-text-sub-dark">
-                                                    {inst.status === 'paid' ? `Paga` :
-                                                        inst.status === 'late' ? `Vencido desde ${(inst.originalDate || inst.date).toLocaleDateString()}` :
-                                                            inst.status === 'pending' ? `Vence em ${inst.date.toLocaleDateString()}` :
-                                                                `Prevista para ${inst.date.toLocaleDateString()}`}
-                                                </p>
-                                            </div>
-                                            <div className="text-right">
-                                                <div className="flex flex-col items-end gap-0.5 mb-1">
-                                                    {Boolean(inst.accumulatedInterest && inst.accumulatedInterest > 0.01 && inst.originalValue && Math.abs(inst.value - inst.originalValue) > 0.01) && (
-                                                        <span className="text-[10px] text-gray-400 line-through">
-                                                            R$ {inst.originalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                        </span>
-                                                    )}
-                                                    {Boolean(inst.accumulatedInterest && inst.accumulatedInterest > 0.01) && (
-                                                        <span className="text-[10px] text-red-500/80 font-medium">
-                                                            + Juros R$ {inst.accumulatedInterest.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                        </span>
-                                                    )}
-                                                    {inst.fine && (
-                                                        <span className="text-[10px] text-red-500/80 font-medium">
-                                                            + Multa {inst.fine.fine_type === 'percent' ? `${inst.fine.fine_value}%` : `R$ ${inst.fine.fine_value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center justify-end gap-2">
-                                                    <div className={`flex items-baseline gap-1 ${inst.status === 'paid' ? 'text-secondary' :
-                                                        inst.status === 'late' ? 'text-danger' :
-                                                            inst.status === 'pending' ? 'text-accent-blue' : 'text-gray-500'
-                                                        }`}>
-                                                        <span className="text-xs font-medium opacity-70">R$</span>
-                                                        <span className="text-lg font-bold">
-                                                            {inst.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                        </span>
-                                                    </div>
-                                                    {/* Fine button removed from here */}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                        {!isSelectionMode && !isAluguel && viewMode === 'schedule' && installmentsList.length > 5 && (
+                            <button
+                                type="button"
+                                onClick={() => setShowAllInstallments(!showAllInstallments)}
+                                className="w-full py-3.5 px-4 bg-gray-50/90 hover:bg-gray-100/80 dark:bg-gray-800/50 dark:hover:bg-gray-800/80 border-t border-gray-100 dark:border-gray-800 text-center text-[13px] font-semibold text-[#042347] dark:text-white transition-colors cursor-pointer"
+                            >
+                                {showAllInstallments ? 'Ver menos' : `Ver todas as ${installmentsList.length} parcelas`}
+                            </button>
                         )}
                     </div>
 
                     <div className="mb-10">
-                        {isSelectionMode ? (
-                            <div className="space-y-3">
-                                <button
-                                    onClick={handleBatchPayment}
-                                    disabled={processing || selectedInstallments.length === 0}
-                                    className="w-full bg-primary dark:bg-white text-white dark:text-primary py-4 rounded-2xl font-bold shadow-lg shadow-primary/20 transition active:scale-[0.98] disabled:opacity-70"
-                                >
-                                    {processing ? 'Processando...' : `Confirmar Pagamentos (${selectedInstallments.length})`}
-                                </button>
-                                <button
-                                    onClick={toggleSelectionMode}
-                                    className="w-full bg-transparent border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 py-3 rounded-2xl font-bold transition active:scale-[0.98] text-sm"
-                                >
-                                    Cancelar Seleção
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-2 gap-3">
-                                {loan.status !== 'paid' && (
-                                    <button
-                                        onClick={() => {
-                                            if (loan.frequency === 'Aluguel') {
-                                                setShowAluguelPaymentModal(true);
-                                            } else if ((loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1) {
-                                                setShowMensalPaymentModal(true);
-                                            } else {
-                                                setShowPaymentModal(true);
-                                            }
-                                        }}
-                                        disabled={processing}
-                                        className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] bg-gray-900 dark:bg-white text-white dark:text-gray-900 shadow-md border border-black/5 transition-all active:scale-[0.96]"
-                                    >
-                                        <div className="w-8 h-8 rounded-xl bg-white/10 dark:bg-gray-100 flex items-center justify-center">
-                                            <Wallet className="w-4 h-4" />
-                                        </div>
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-center leading-tight">
-                                            Registrar<br />Pagamento
-                                        </span>
-                                    </button>
-                                )}
-
-                                {loan.status !== 'paid' && ((loan.frequency !== 'Mensal' && loan.frequency !== 'Quinzenal') || (loan.installments || 1) > 1) && loan.frequency !== 'Aluguel' && (
-                                    <button
-                                        onClick={toggleSelectionMode}
-                                        className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-100 dark:border-gray-700 shadow-sm transition-all active:scale-[0.96]"
-                                    >
-                                        <div className="w-8 h-8 rounded-xl bg-gray-50 dark:bg-gray-700 flex items-center justify-center">
-                                            <Check className="w-4 h-4 text-gray-400" />
-                                        </div>
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-center leading-tight">
-                                            Pagamento<br />em Lote
-                                        </span>
-                                    </button>
-                                )}
-
-                                <button
-                                    onClick={() => setShowReceiptModal(true)}
-                                    className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-100 dark:border-gray-700 shadow-sm transition-all active:scale-[0.96]"
-                                >
-                                    <div className="w-8 h-8 rounded-xl bg-gray-50 dark:bg-gray-700 flex items-center justify-center">
-                                        <Share2 className="w-4 h-4 text-gray-400" />
-                                    </div>
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-center leading-tight">
-                                        Gerar<br />Comprovante
-                                    </span>
-                                </button>
-
-                                {loan.status !== 'paid' && (
-                                    <button
-                                        onClick={async () => {
-                                            setShowPortalLinkModal(true);
-                                            setPortalLinkLoading(true);
-                                            try {
-                                                const { data: { user } } = await supabase.auth.getUser();
-                                                if (!user) return;
-                                                const tk = await createPortalLink(loan.id, user.id);
-                                                if (tk) {
-                                                    setPortalLink(`${window.location.origin}/acompanhar/${tk}`);
-                                                }
-                                            } catch (e) { console.error(e); }
-                                            finally { setPortalLinkLoading(false); }
-                                        }}
-                                        className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 shadow-sm transition-all active:scale-[0.96]"
-                                    >
-                                        <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-                                            <Link2 className="w-4 h-4" />
-                                        </div>
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-center leading-tight">
-                                            Link do<br />Cliente
-                                        </span>
-                                    </button>
-                                )}
-
-                                {loan.status === 'paid' ? (
-                                    <button
-                                        onClick={handleNewLoan}
-                                        className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] bg-secondary/10 dark:bg-secondary/20 border border-secondary text-secondary shadow-sm transition-all active:scale-[0.96]"
-                                    >
-                                        <div className="w-8 h-8 rounded-xl bg-secondary/20 flex items-center justify-center">
-                                            <PlusCircle className="w-4 h-4" />
-                                        </div>
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-center leading-tight">
-                                            Novo<br />Empréstimo
-                                        </span>
-                                    </button>
-                                ) : (
-                                    <>
-                                        {loan.frequency === 'Diária' && (
-                                            <button
-                                                onClick={handleOpenRenegotiation}
-                                                className={`flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] border transition-all active:scale-[0.96] ${isRenegotiation
-                                                    ? 'bg-purple-50/60 dark:bg-purple-900/10 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-400 shadow-sm'
-                                                    : 'bg-gray-50/80 dark:bg-zinc-850 border-gray-200 dark:border-zinc-800 text-gray-400 dark:text-zinc-500 opacity-60'
-                                                    }`}
-                                            >
-                                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isRenegotiation
-                                                    ? 'bg-purple-100 dark:bg-purple-900/30'
-                                                    : 'bg-gray-100 dark:bg-zinc-800'
-                                                    }`}>
-                                                    <RefreshCw className="w-4 h-4" />
-                                                </div>
-                                                <span className="text-[10px] font-black uppercase tracking-widest text-center leading-tight">
-                                                    Proposta de<br />Renegociação
-                                                </span>
-                                            </button>
-                                        )}
-                                        <button
-                                            onClick={() => setShowDeleteModal(true)}
-                                            className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-[24px] bg-red-50/50 dark:bg-red-900/10 border border-red-100 dark:border-red-900 transition-all active:scale-[0.96]"
-                                        >
-                                            <div className="w-8 h-8 rounded-xl bg-red-100 dark:bg-red-900/20 flex items-center justify-center">
-                                                <Trash2 className="w-4 h-4 text-red-500" />
-                                            </div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-red-600 text-center leading-tight">
-                                                Excluir<br />Empréstimo
-                                            </span>
-                                        </button>
-                                    </>
-                                )}
-                            </div>
-                        )}
+                        {renderActionButtons()}
                     </div>
 
                 </main>
@@ -2902,15 +2907,17 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
             <div className="hidden md:flex flex-col h-full bg-gray-50/60 dark:bg-[#0B0B0F] overflow-hidden">
                 {/* Desktop Sticky Header */}
                 <header className="px-8 py-4 bg-white dark:bg-[#111] border-b border-gray-100 dark:border-gray-800 flex items-center justify-between sticky top-0 z-30 shadow-2xs">
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
                         <button
+                            type="button"
                             onClick={onBack}
-                            className="p-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors shadow-2xs cursor-pointer"
+                            className="p-2.5 rounded-xl border border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100 transition-colors shadow-2xs cursor-pointer shrink-0"
                             title="Voltar"
+                            aria-label="Voltar"
                         >
-                            <ArrowLeft className="w-5 h-5" />
+                            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
                         </button>
-                        <div>
+                        <div className="min-w-0">
                             <div className="flex items-center gap-2.5">
                                 <h1 className="text-xl font-black text-gray-900 dark:text-white tracking-tight">
                                     Contrato #{loan.id.substring(0, 6)}
@@ -3227,109 +3234,7 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                             {/* Card 4: Ações Rápidas */}
                             <div className="bg-white dark:bg-card-dark rounded-3xl p-6 border border-gray-100 dark:border-gray-800 shadow-sm">
                                 <h3 className="text-xs font-black uppercase tracking-[0.18em] text-gray-400 mb-4">Ações do Contrato</h3>
-                                <div className="space-y-2.5">
-                                    {loan.status !== 'paid' && (
-                                        <button
-                                            onClick={() => {
-                                                if (loan.frequency === 'Aluguel') {
-                                                    setShowAluguelPaymentModal(true);
-                                                } else if ((loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1) {
-                                                    setShowMensalPaymentModal(true);
-                                                } else {
-                                                    setShowPaymentModal(true);
-                                                }
-                                            }}
-                                            disabled={processing}
-                                            className="w-full py-3 px-4 rounded-2xl bg-black dark:bg-white text-white dark:text-black font-bold text-xs hover:bg-black/85 dark:hover:bg-gray-100 transition-all flex items-center justify-between shadow-sm active:scale-[0.99] cursor-pointer"
-                                        >
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-7 h-7 rounded-xl bg-white/20 dark:bg-black/10 flex items-center justify-center">
-                                                    <Wallet className="w-4 h-4" />
-                                                </div>
-                                                <span>Registrar Pagamento / Baixa</span>
-                                            </div>
-                                            <ChevronRight className="w-4 h-4 opacity-60" />
-                                        </button>
-                                    )}
-
-                                    {loan.status !== 'paid' && ((loan.frequency !== 'Mensal' && loan.frequency !== 'Quinzenal') || (loan.installments || 1) > 1) && loan.frequency !== 'Aluguel' && (
-                                        <button
-                                            onClick={toggleSelectionMode}
-                                            className="w-full py-3 px-4 rounded-2xl bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs border border-gray-200 dark:border-gray-700 transition-all flex items-center justify-between active:scale-[0.99] cursor-pointer"
-                                        >
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-7 h-7 rounded-xl bg-gray-200/60 dark:bg-gray-700 flex items-center justify-center">
-                                                    <Check className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-                                                </div>
-                                                <span>{isSelectionMode ? 'Cancelar Seleção em Lote' : 'Pagamento em Lote'}</span>
-                                            </div>
-                                            <ChevronRight className="w-4 h-4 opacity-60" />
-                                        </button>
-                                    )}
-
-                                    <button
-                                        onClick={() => setShowReceiptModal(true)}
-                                        className="w-full py-3 px-4 rounded-2xl bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs border border-gray-200 dark:border-gray-700 transition-all flex items-center justify-between active:scale-[0.99] cursor-pointer"
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-7 h-7 rounded-xl bg-gray-200/60 dark:bg-gray-700 flex items-center justify-center">
-                                                <Share2 className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-                                            </div>
-                                            <span>Gerar Comprovante / Extrato</span>
-                                        </div>
-                                        <ChevronRight className="w-4 h-4 opacity-60" />
-                                    </button>
-
-                                    {loan.status === 'paid' ? (
-                                        <button
-                                            onClick={handleNewLoan}
-                                            className="w-full py-3 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 font-bold text-xs border border-emerald-200 dark:border-emerald-800 transition-all flex items-center justify-between active:scale-[0.99] cursor-pointer"
-                                        >
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-7 h-7 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">
-                                                    <PlusCircle className="w-4 h-4" />
-                                                </div>
-                                                <span>Gerar Novo Empréstimo</span>
-                                            </div>
-                                            <ChevronRight className="w-4 h-4 opacity-60" />
-                                        </button>
-                                    ) : (
-                                        <>
-                                            {loan.frequency === 'Diária' && (
-                                                <button
-                                                    onClick={handleOpenRenegotiation}
-                                                    className={`w-full py-3 px-4 rounded-2xl font-bold text-xs border transition-all flex items-center justify-between active:scale-[0.99] cursor-pointer ${isRenegotiation
-                                                        ? 'bg-purple-50/50 dark:bg-purple-950/20 hover:bg-purple-100/60 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800/40 shadow-2xs'
-                                                        : 'bg-gray-50/80 dark:bg-zinc-850 text-gray-400 dark:text-zinc-500 border-gray-200 dark:border-zinc-800 opacity-60'
-                                                        }`}
-                                                >
-                                                    <div className="flex items-center gap-3">
-                                                        <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isRenegotiation
-                                                            ? 'bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400'
-                                                            : 'bg-gray-100 dark:bg-zinc-800 text-gray-400 dark:text-zinc-500'
-                                                            }`}>
-                                                            <RefreshCw className="w-4 h-4" />
-                                                        </div>
-                                                        <span>Proposta de Renegociação</span>
-                                                    </div>
-                                                    <ChevronRight className="w-4 h-4 opacity-60" />
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => setShowDeleteModal(true)}
-                                                className="w-full py-3 px-4 rounded-2xl bg-red-50/50 dark:bg-red-950/20 hover:bg-red-100/60 text-red-600 dark:text-red-400 font-bold text-xs border border-red-100 dark:border-red-900/30 transition-all flex items-center justify-between active:scale-[0.99] cursor-pointer"
-                                            >
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-7 h-7 rounded-xl bg-red-100 dark:bg-red-900/40 flex items-center justify-center">
-                                                        <Trash2 className="w-4 h-4 text-red-500" />
-                                                    </div>
-                                                    <span>Excluir este Empréstimo</span>
-                                                </div>
-                                                <ChevronRight className="w-4 h-4 opacity-60" />
-                                            </button>
-                                        </>
-                                    )}
-                                </div>
+                                {renderActionButtons()}
                             </div>
                         </div>
 
