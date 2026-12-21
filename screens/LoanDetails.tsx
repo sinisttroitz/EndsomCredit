@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { ArrowLeft, ChevronLeft, MoreHorizontal, Check, CheckCheck, Clock, Circle, Banknote, FileText, Receipt, X, PlusCircle, AlertTriangle, Share2, Trash2, QrCode, Copy, Calendar, RefreshCw, ArrowLeftRight, Edit2, Plus, Minus, Wallet, TrendingDown, ChevronRight, HelpCircle, Info, Calculator, XCircle, Link2, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, MoreHorizontal, Check, CheckCheck, Clock, Circle, Banknote, FileText, Receipt, X, PlusCircle, AlertTriangle, Share2, Trash2, QrCode, Copy, Calendar, RefreshCw, ArrowLeftRight, Edit2, Plus, Minus, Wallet, TrendingDown, ChevronRight, HelpCircle, Info, Calculator, XCircle, Link2, ExternalLink, CheckCircle2, RotateCcw } from 'lucide-react';
 import { generatePixPayload } from '../utils/pixUtils';
 import { openWhatsApp } from '../utils/whatsappUtils';
 import { createPortalLink } from '../utils/portalUtils';
@@ -61,6 +61,9 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
     const [avAmount, setAvAmount] = useState('');
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [deletePassword, setDeletePassword] = useState('');
+    const [reverseTargetInst, setReverseTargetInst] = useState<Installment | null>(null);
+    const [reversePassword, setReversePassword] = useState('');
+    const [reverseError, setReverseError] = useState<string | null>(null);
     const [showChargeOptionsModal, setShowChargeOptionsModal] = useState(false);
     const [showPixModal, setShowPixModal] = useState(false);
     const [showPixTypeSelectionModal, setShowPixTypeSelectionModal] = useState(false);
@@ -246,6 +249,220 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
         }
     };
 
+    const removePaymentDate = async (currentLoanId: string, installmentNumber: number) => {
+        try {
+            const existing = getStoredPaidDates(currentLoanId);
+            if (existing[installmentNumber] !== undefined) {
+                delete existing[installmentNumber];
+                localStorage.setItem(`agicred_paid_dates_${currentLoanId}`, JSON.stringify(existing));
+            }
+        } catch (e) {
+            console.error("Erro ao remover data no localStorage:", e);
+        }
+
+        try {
+            await supabase
+                .from('client_payment_requests')
+                .delete()
+                .eq('loan_id', currentLoanId)
+                .eq('installment_number', installmentNumber)
+                .eq('status', 'confirmed');
+        } catch (e) {
+            console.error("Erro ao remover data confirmada no Supabase:", e);
+        }
+    };
+
+    const executeReverseInstallment = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        const inst = reverseTargetInst;
+        if (!loan || !inst) return;
+
+        if (!reversePassword) {
+            setReverseError('Por favor, informe sua senha de acesso.');
+            return;
+        }
+
+        const paidList = installmentsList.filter(i => i.status === 'paid');
+        const lastPaidNumber = paidList.length > 0 ? paidList[paidList.length - 1].number : 0;
+        if (inst.number !== lastPaidNumber) return;
+
+        const isAluguelContract = loan.frequency === 'Aluguel';
+        if (isAluguelContract && loan.status === 'paid') return;
+
+        setProcessing(true);
+        setReverseError(null);
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user || !user.email) throw new Error("Usuário não autenticado");
+
+            const { error: signInError } = await supabase.auth.signInWithPassword({
+                email: user.email,
+                password: reversePassword
+            });
+
+            if (signInError) {
+                setReverseError('A senha informada está incorreta.');
+                setProcessing(false);
+                return;
+            }
+
+            const today = new Date();
+            const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            const instDue = inst.originalDate || inst.date;
+            const instDueZero = new Date(instDue.getFullYear(), instDue.getMonth(), instDue.getDate());
+            const restoredStatus: 'active' | 'late' = instDueZero < todayZero ? 'late' : 'active';
+
+            const currentTotalInterestPaid = Number(loan.total_interest_paid) || 0;
+            const totalDebt = (loan.installment_value || 0) * (loan.installments || 1);
+            const currentAmountPaid = loan.amount_paid !== undefined && loan.amount_paid !== null
+                ? Number(loan.amount_paid)
+                : Math.max(0, totalDebt - Number(loan.balance)) + currentTotalInterestPaid;
+
+            if (isAluguelContract) {
+                const dailyFee = Number(loan.installment_value) || Number(inst.originalValue) || 0;
+                const newTotalInterestPaid = Math.max(0, currentTotalInterestPaid - dailyFee);
+                const newAmountPaid = Math.max(0, currentAmountPaid - dailyFee);
+
+                const { error: loanError } = await supabase
+                    .from('loans')
+                    .update({
+                        total_interest_paid: newTotalInterestPaid,
+                        amount_paid: newAmountPaid
+                    })
+                    .eq('id', loan.id);
+                if (loanError) throw loanError;
+
+                const latestRentAmort = amortizationsList.find(a => Number(a.interest_paid) > 0 && Number(a.principal_paid || 0) === 0);
+                if (latestRentAmort?.id) {
+                    const amortInt = Number(latestRentAmort.interest_paid) || 0;
+                    const amortTotal = Number(latestRentAmort.amount_paid) || 0;
+                    if (amortInt <= dailyFee + 0.5) {
+                        await supabase.from('loan_amortizations').delete().eq('id', latestRentAmort.id);
+                    } else {
+                        await supabase
+                            .from('loan_amortizations')
+                            .update({
+                                interest_paid: Math.max(0, amortInt - dailyFee),
+                                amount_paid: Math.max(0, amortTotal - dailyFee)
+                            })
+                            .eq('id', latestRentAmort.id);
+                    }
+                }
+            } else if ((loan.frequency === 'Mensal' || loan.frequency === 'Quinzenal') && (loan.installments || 1) <= 1 && loan.status === 'paid') {
+                const latestPayoffAmort = amortizationsList.find(a => Number(a.new_balance) <= 0.01) || amortizationsList[0];
+                const fallbackBalance = Number(loan.amount) * (1 + (Number(loan.interest_rate) || 0) / 100);
+                const newBalance = latestPayoffAmort && Number(latestPayoffAmort.previous_balance) > 0
+                    ? Number(latestPayoffAmort.previous_balance)
+                    : fallbackBalance;
+                const interestDelta = latestPayoffAmort
+                    ? (Number(latestPayoffAmort.interest_paid) || 0)
+                    : Math.max(0, newBalance - Number(loan.amount));
+                const amountPaidDelta = latestPayoffAmort
+                    ? (Number(latestPayoffAmort.amount_paid) || newBalance)
+                    : newBalance;
+
+                const { error: loanError } = await supabase
+                    .from('loans')
+                    .update({
+                        balance: newBalance,
+                        status: restoredStatus,
+                        progress: 0,
+                        amount_paid: Math.max(0, currentAmountPaid - amountPaidDelta),
+                        total_interest_paid: Math.max(0, currentTotalInterestPaid - interestDelta)
+                    })
+                    .eq('id', loan.id);
+                if (loanError) throw loanError;
+
+                if (latestPayoffAmort?.id) {
+                    await supabase.from('loan_amortizations').delete().eq('id', latestPayoffAmort.id);
+                }
+            } else {
+                const baseToRestore = Number(inst.originalValue) || Number(loan.installment_value) || (Number(loan.amount) / (loan.installments || 1));
+                const matchingAmort = amortizationsList.find(a => Number(a.principal_paid) > 0);
+
+                let extraInterestToReverse = 0;
+                if (matchingAmort) {
+                    const amortPrincipal = Number(matchingAmort.principal_paid) || 0;
+                    const amortInterest = Number(matchingAmort.interest_paid) || 0;
+                    const amortTotal = Number(matchingAmort.amount_paid) || 0;
+
+                    if (amortPrincipal <= baseToRestore + 0.5) {
+                        extraInterestToReverse = Math.max(0, amortInterest);
+                        if (Math.abs(amortTotal - (amortPrincipal + extraInterestToReverse)) <= 0.5) {
+                            await supabase.from('loan_amortizations').delete().eq('id', matchingAmort.id);
+                        } else {
+                            await supabase
+                                .from('loan_amortizations')
+                                .update({
+                                    principal_paid: 0,
+                                    interest_paid: 0,
+                                    amount_paid: Math.max(0, amortTotal - amortPrincipal - extraInterestToReverse),
+                                    new_balance: Number(matchingAmort.new_balance || 0) + baseToRestore
+                                })
+                                .eq('id', matchingAmort.id);
+                        }
+                    } else {
+                        const ratio = Math.min(1, baseToRestore / amortPrincipal);
+                        extraInterestToReverse = Number((amortInterest * ratio).toFixed(2));
+                        await supabase
+                            .from('loan_amortizations')
+                            .update({
+                                principal_paid: Math.max(0, amortPrincipal - baseToRestore),
+                                interest_paid: Math.max(0, amortInterest - extraInterestToReverse),
+                                amount_paid: Math.max(0, amortTotal - baseToRestore - extraInterestToReverse),
+                                new_balance: Number(matchingAmort.new_balance || 0) + baseToRestore
+                            })
+                            .eq('id', matchingAmort.id);
+                    }
+                }
+
+                const newBalance = Number(loan.balance) + baseToRestore;
+                const newProgress = totalDebt > 0
+                    ? Math.max(0, Math.min(100, Math.round(((totalDebt - newBalance) / totalDebt) * 100)))
+                    : 0;
+                const newAmountPaid = Math.max(0, currentAmountPaid - (baseToRestore + extraInterestToReverse));
+                const newTotalInterestPaid = Math.max(0, currentTotalInterestPaid - extraInterestToReverse);
+
+                const { error: loanError } = await supabase
+                    .from('loans')
+                    .update({
+                        balance: newBalance,
+                        progress: newProgress,
+                        status: restoredStatus,
+                        amount_paid: newAmountPaid,
+                        total_interest_paid: newTotalInterestPaid
+                    })
+                    .eq('id', loan.id);
+                if (loanError) throw loanError;
+            }
+
+            await removePaymentDate(loan.id, inst.number);
+            await fetchLoanData(true);
+
+            setReverseTargetInst(null);
+            setReversePassword('');
+            setReverseError(null);
+
+            setAlertModal({
+                open: true,
+                title: 'Estorno Concluído',
+                message: `${isAluguelContract ? 'Diária' : 'Parcela'} ${String(inst.number).padStart(2, '0')} estornada com sucesso.`
+            });
+        } catch (error) {
+            console.error('Erro ao estornar pagamento:', error);
+            setReverseError('Não foi possível estornar o pagamento.');
+        } finally {
+            setProcessing(false);
+        }
+    };
+
+    const requestReverseInstallment = (inst: Installment) => {
+        setSelectedInstallmentForDetail(null);
+        setReversePassword('');
+        setReverseError(null);
+        setReverseTargetInst(inst);
+    };
+
     const [userSettings, setUserSettings] = useState<{
         pix_key: string;
         pix_beneficiary: string;
@@ -320,6 +537,22 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                         total_interest_paid: currentTotalInterestPaid + extraProfit
                     })
                     .eq('id', loan.id);
+
+                try {
+                    await supabase
+                        .from('loan_amortizations')
+                        .insert({
+                            loan_id: loan.id,
+                            amount_paid: paidValue,
+                            principal_paid: baseValue,
+                            interest_paid: extraProfit,
+                            fine_paid: 0,
+                            previous_balance: loan.balance,
+                            new_balance: newBalance
+                        });
+                } catch (amortErr) {
+                    console.error("Erro ao inserir amortização do portal:", amortErr);
+                }
 
                 // Delete fine for this installment if exists
                 if (targetInst.fine) {
@@ -4323,6 +4556,80 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                 </div>
             )}
 
+            {/* Reverse Installment Password Confirmation Modal */}
+            {reverseTargetInst && (() => {
+                const isAluguelContract = loan?.frequency === 'Aluguel';
+                const label = `${isAluguelContract ? 'Diária' : 'Parcela'} ${String(reverseTargetInst.number).padStart(2, '0')}`;
+                const val = Number(reverseTargetInst.originalValue || reverseTargetInst.value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return (
+                    <div role="dialog" aria-modal="true" aria-labelledby="reverse-modal-title" className="fixed inset-0 z-50 flex items-center justify-center p-4 overscroll-contain">
+                        <div
+                            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+                            onClick={() => {
+                                if (processing) return;
+                                setReverseTargetInst(null);
+                                setReversePassword('');
+                                setReverseError(null);
+                            }}
+                        ></div>
+                        <form onSubmit={executeReverseInstallment} className="relative bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl animate-in fade-in zoom-in duration-200 border border-gray-100">
+                            <div className="flex flex-col items-center text-center mb-5">
+                                <div className="w-14 h-14 bg-red-50 rounded-full flex items-center justify-center mb-4 border border-red-100">
+                                    <RotateCcw className="w-7 h-7 text-red-600" aria-hidden="true" />
+                                </div>
+                                <h3 id="reverse-modal-title" className="text-xl font-bold text-gray-900 mb-2">
+                                    Estornar {label}
+                                </h3>
+                                <p className="text-sm text-gray-500 mb-4 tabular-nums">
+                                    O pagamento de <strong className="text-gray-800">R$ {val}</strong> voltará a ficar em aberto{loan?.status === 'paid' ? ' e o contrato retornará para ativo' : ''}. Para confirmar, digite sua senha de acesso.
+                                </p>
+
+                                <input
+                                    type="password"
+                                    autoComplete="current-password"
+                                    aria-label="Sua senha de acesso"
+                                    value={reversePassword}
+                                    onChange={(e) => {
+                                        setReversePassword(e.target.value);
+                                        if (reverseError) setReverseError(null);
+                                    }}
+                                    placeholder="Sua senha"
+                                    className="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 transition-colors"
+                                />
+
+                                {reverseError && (
+                                    <p role="alert" className="text-xs font-semibold text-red-600 mt-2.5">
+                                        {reverseError}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <button
+                                    type="button"
+                                    disabled={processing}
+                                    onClick={() => {
+                                        setReverseTargetInst(null);
+                                        setReversePassword('');
+                                        setReverseError(null);
+                                    }}
+                                    className="py-3 px-4 rounded-xl font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors disabled:opacity-60"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={!reversePassword || processing}
+                                    className="py-3 px-4 rounded-xl font-bold text-white bg-red-600 hover:bg-red-700 shadow-lg shadow-red-600/20 flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                                >
+                                    {processing ? 'Estornando…' : 'Estornar'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                );
+            })()}
+
             {/* Charge Options Modal */}
             {showChargeOptionsModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -4888,19 +5195,34 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                     </div>
                                 )}
 
-                                {/* Botão Recibo (se já estiver paga) */}
+                                {/* Botão Recibo e Estorno (se já estiver paga) */}
                                 {inst.status === 'paid' && (
-                                    <button
-                                        onClick={() => {
-                                            setReceiptData(buildInstallmentReceiptData(inst, paymentDate));
-                                            setSelectedInstallmentForDetail(null);
-                                            setShowReceiptImageModal(true);
-                                        }}
-                                        className="w-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 py-3 rounded-2xl font-bold transition active:scale-[0.98] flex items-center justify-center gap-2 text-xs border border-gray-200 dark:border-gray-700"
-                                    >
-                                        <FileText className="w-4 h-4" />
-                                        Visualizar Recibo
-                                    </button>
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setReceiptData(buildInstallmentReceiptData(inst, paymentDate));
+                                                setSelectedInstallmentForDetail(null);
+                                                setShowReceiptImageModal(true);
+                                            }}
+                                            className="w-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 py-3 rounded-2xl font-bold transition active:scale-[0.98] flex items-center justify-center gap-2 text-xs border border-gray-200 dark:border-gray-700"
+                                        >
+                                            <FileText className="w-4 h-4" />
+                                            Visualizar Recibo
+                                        </button>
+
+                                        {inst.number === lastPaidNumber && !(isAluguel && loan.status === 'paid') && (
+                                            <button
+                                                type="button"
+                                                disabled={processing}
+                                                onClick={() => requestReverseInstallment(inst)}
+                                                className="w-full bg-red-50 hover:bg-red-100 text-red-600 py-3 rounded-2xl font-bold transition active:scale-[0.98] flex items-center justify-center gap-2 text-xs border border-red-200/80 disabled:opacity-60"
+                                            >
+                                                <RotateCcw className="w-4 h-4" />
+                                                {isAluguel ? 'Estornar Diária' : 'Estornar Pagamento'}
+                                            </button>
+                                        )}
+                                    </>
                                 )}
 
                                 {/* Botão Gerenciar / Aplicar Multa */}

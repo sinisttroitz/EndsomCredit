@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowLeft, TrendingUp, DollarSign, Users, AlertTriangle, Download, Calendar, Filter, Phone, CheckCircle, Clock, ArrowDown, Wallet, PieChart as PieIcon, Info, Search, Bell, Share2, Zap, Layers, RefreshCw, X, MessageCircle, ArrowUpRight, ArrowDownRight, Copy, Check, Lock, Trash2, History } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { Loan, Client } from '../types';
-import { generateInstallments } from '../utils/loanUtils';
+import { generateInstallments, calculateDirectCycleProfit } from '../utils/loanUtils';
 import { processRecurringInterest } from '../utils/interestUtils';
 import { Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import * as XLSX from 'xlsx';
@@ -44,7 +44,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
     const [savingClosing, setSavingClosing] = useState(false);
     const [closingMonth, setClosingMonth] = useState('');
     const [closingDate, setClosingDate] = useState('');
-    const [closingCumulativeInput, setClosingCumulativeInput] = useState('');
+    const [closingCycleProfitInput, setClosingCycleProfitInput] = useState('');
     const [closingCapitalInput, setClosingCapitalInput] = useState('');
     const [closingNotes, setClosingNotes] = useState('');
 
@@ -551,9 +551,12 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             ? new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0]
             : now.toISOString().split('T')[0];
 
+        const defaultEndMs = new Date(`${defaultClosingDate}T23:59:59`).getTime();
+        const directCycleProfit = calculateDirectCycleProfit(loans, amortizations, latestClosing, defaultEndMs);
+
         setClosingMonth(refMonth);
         setClosingDate(defaultClosingDate);
-        setClosingCumulativeInput(globalTotalInterestReceived.toFixed(2));
+        setClosingCycleProfitInput(directCycleProfit.toFixed(2));
         setClosingCapitalInput(globalActiveCapital.toFixed(2));
         setClosingNotes('');
         setShowClosingModal(true);
@@ -578,13 +581,13 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             });
             return;
         }
-        const parsedCumulative = parseClosingNumber(closingCumulativeInput);
+        const parsedCycleProfit = parseClosingNumber(closingCycleProfitInput);
         const parsedCapital = parseClosingNumber(closingCapitalInput);
-        if (isNaN(parsedCumulative) || parsedCumulative < 0 || isNaN(parsedCapital) || parsedCapital < 0) {
+        if (isNaN(parsedCycleProfit) || parsedCycleProfit < 0 || isNaN(parsedCapital) || parsedCapital < 0) {
             setAlertModal({
                 open: true,
                 title: 'Valor Inválido',
-                message: 'Informe valores válidos para o lucro acumulado e o capital na praça.'
+                message: 'Informe valores válidos para o lucro do ciclo e o capital na praça.'
             });
             return;
         }
@@ -594,8 +597,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error('Usuário não autenticado.');
 
-            const prevBaseline = latestClosing ? Number(latestClosing.cumulative_profit) || 0 : 0;
-            const cycleProfit = Math.max(0, parsedCumulative - prevBaseline);
+            const cycleProfit = parsedCycleProfit;
 
             // Métricas do mês de referência para histórico completo
             const [yStr, mStr] = closingMonth.split('-');
@@ -614,7 +616,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                 user_id: user.id,
                 reference_month: closingMonth,
                 closing_date: closingDate ? new Date(`${closingDate}T23:59:59`).toISOString() : new Date().toISOString(),
-                cumulative_profit: parsedCumulative,
+                cumulative_profit: globalTotalInterestReceived,
                 cycle_profit: cycleProfit,
                 capital_active: parsedCapital,
                 total_lent_month: lentMonth,
@@ -706,7 +708,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
 
     const cycleProfitInfo = useMemo(() => {
         const baseline = latestClosing ? Number(latestClosing.cumulative_profit) || 0 : 0;
-        const cycleProfit = Math.max(0, globalTotalInterestReceived - baseline);
+        const cycleProfit = calculateDirectCycleProfit(loans, amortizations, latestClosing);
         const lastClosingDate = latestClosing?.closing_date ? new Date(latestClosing.closing_date) : null;
         const cycleYieldPct = globalActiveCapital > 0 ? (cycleProfit / globalActiveCapital) * 100 : 0;
         return {
@@ -718,7 +720,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             lastCycleProfit: latestClosing ? Number(latestClosing.cycle_profit) || 0 : null,
             cycleYieldPct,
         };
-    }, [globalTotalInterestReceived, globalActiveCapital, latestClosing]);
+    }, [loans, amortizations, globalTotalInterestReceived, globalActiveCapital, latestClosing]);
 
     // Métricas do período selecionado no PC (Emprestado e Recebido com variação % vs mês anterior)
     const periodMetrics = useMemo(() => {
@@ -2450,7 +2452,14 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                                         <input
                                             type="date"
                                             value={closingDate}
-                                            onChange={(e) => setClosingDate(e.target.value)}
+                                            onChange={(e) => {
+                                                const newDate = e.target.value;
+                                                setClosingDate(newDate);
+                                                if (newDate) {
+                                                    const endMs = new Date(`${newDate}T23:59:59`).getTime();
+                                                    setClosingCycleProfitInput(calculateDirectCycleProfit(loans, amortizations, latestClosing, endMs).toFixed(2));
+                                                }
+                                            }}
                                             className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm font-semibold text-gray-900 dark:text-white"
                                             required
                                         />
@@ -2460,18 +2469,18 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
                                         <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
-                                            Lucro Acumulado (R$)
+                                            Lucro do Ciclo (R$)
                                         </label>
                                         <input
                                             type="text"
                                             inputMode="decimal"
-                                            value={closingCumulativeInput}
-                                            onChange={(e) => setClosingCumulativeInput(e.target.value)}
+                                            value={closingCycleProfitInput}
+                                            onChange={(e) => setClosingCycleProfitInput(e.target.value)}
                                             className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm font-black text-gray-900 dark:text-white"
                                             required
                                         />
                                         <p className="text-[10px] text-gray-400 mt-1">
-                                            Atual: R$ {globalTotalInterestReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            Acum. geral: R$ {globalTotalInterestReceived.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </p>
                                     </div>
                                     <div>
@@ -2504,13 +2513,13 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
                                 </div>
 
                                 {(() => {
-                                    const parsedRaw = parseClosingNumber(closingCumulativeInput);
-                                    const parsed = isNaN(parsedRaw) ? 0 : parsedRaw;
+                                    const parsedRaw = parseClosingNumber(closingCycleProfitInput);
+                                    const previewCycle = isNaN(parsedRaw) ? 0 : Math.max(0, parsedRaw);
                                     const capRaw = parseClosingNumber(closingCapitalInput);
                                     const capParsed = isNaN(capRaw) ? 0 : capRaw;
-                                    const prevBase = latestClosing ? Number(latestClosing.cumulative_profit) || 0 : 0;
-                                    const previewCycle = Math.max(0, parsed - prevBase);
-                                    const previewNext = Math.max(0, globalTotalInterestReceived - parsed);
+                                    const previewNext = closingDate
+                                        ? calculateDirectCycleProfit(loans, amortizations, { closing_date: `${closingDate}T23:59:59` })
+                                        : 0;
                                     return (
                                         <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 space-y-1.5 text-xs">
                                             <div className="flex justify-between">

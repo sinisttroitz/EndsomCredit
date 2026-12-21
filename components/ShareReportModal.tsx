@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { X, Copy, Check, MessageSquare, Calendar, ChevronLeft, ChevronRight, TrendingUp, Share2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { Loan } from '../types';
-import { generateInstallments } from '../utils/loanUtils';
+import { generateInstallments, calculateDirectCycleProfit } from '../utils/loanUtils';
 import { openWhatsApp } from '../utils/whatsappUtils';
 
 interface ShareReportModalProps {
@@ -186,8 +186,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             : 0;
 
         const latestClosing = closings.length > 0 ? closings[0] : null;
-        const baseline = latestClosing ? (Number(latestClosing.cumulative_profit) || 0) : 0;
-        const cycleProfit = Math.max(0, globalTotalInterestReceived - baseline);
+        const cycleProfit = calculateDirectCycleProfit(loans, amortizations, latestClosing);
         const cycleYieldPct = activeCapital > 0 ? (cycleProfit / activeCapital) * 100 : 0;
 
         return {
@@ -206,7 +205,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             cycleYieldPct,
             activeLoansList
         };
-    }, [loans, closings]);
+    }, [loans, amortizations, closings]);
 
     // --- MOVIMENTO REAL DO DIA SELECIONADO (ENTRADAS E EMPRÉSTIMOS) ---
     const dailyMovement = useMemo(() => {

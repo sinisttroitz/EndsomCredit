@@ -3,7 +3,7 @@ import { Search, DollarSign, TrendingUp, TrendingDown, Users, AlertTriangle, Bel
 import { openWhatsApp } from '../utils/whatsappUtils';
 import { supabase } from '../supabaseClient';
 import { Loan, Client, Profile as UserProfileData } from '../types';
-import { generateInstallments } from '../utils/loanUtils';
+import { generateInstallments, calculateDirectCycleProfit } from '../utils/loanUtils';
 import { processRecurringInterest } from '../utils/interestUtils';
 import { matchesClientSearch } from '../utils/searchUtils';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from 'recharts';
@@ -457,28 +457,27 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
             setClosings(closingsList);
 
             const latestClosing = closingsList.length > 0 ? closingsList[0] : null;
-            const baselineProfit = latestClosing ? (Number(latestClosing.cumulative_profit) || 0) : 0;
-            const cycleProfit = Math.max(0, totalInterestReceived - baselineProfit);
-            const cycleYieldPct = totalLent > 0 ? (cycleProfit / totalLent) * 100 : 0;
 
-            // Query loan_amortizations for received today, current month, current cycle and chart
+            // Query loan_amortizations for cycle profit, received today, current month, current cycle and chart
             let receivedToday = 0;
             let receivedThisMonth = 0;
             let receivedInCycle = 0;
+            let amortRowsList: any[] = [];
             try {
                 const nowDate = new Date();
                 const todayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 0, 0, 0, 0);
                 const monthStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1, 0, 0, 0, 0);
                 const chartStart = new Date(nowDate.getFullYear(), nowDate.getMonth() - 3, 1, 0, 0, 0, 0);
                 const cycleStartMs = latestClosing?.closing_date ? new Date(latestClosing.closing_date).getTime() : monthStart.getTime();
-                const queryFrom = new Date(Math.min(monthStart.getTime(), cycleStartMs, chartStart.getTime()));
+                const queryFromMs = Math.min(monthStart.getTime(), cycleStartMs, chartStart.getTime());
 
                 const { data: amortRows } = await supabase
                     .from('loan_amortizations')
-                    .select('amount_paid, created_at')
-                    .gte('created_at', queryFrom.toISOString());
+                    .select('loan_id, amount_paid, interest_paid, new_balance, created_at')
+                    .order('created_at', { ascending: true });
 
                 if (amortRows) {
+                    amortRowsList = amortRows;
                     amortRows.forEach((row: any) => {
                         const val = Number(row.amount_paid) || 0;
                         const ts = row.created_at ? new Date(row.created_at).getTime() : 0;
@@ -487,7 +486,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                         if (latestClosing?.closing_date ? ts > cycleStartMs : ts >= monthStart.getTime()) {
                             receivedInCycle += val;
                         }
-                        if (row.created_at) {
+                        if (ts >= queryFromMs && row.created_at) {
                             const ad = new Date(row.created_at);
                             const aKey = `${ad.getFullYear()}-${String(ad.getMonth() + 1).padStart(2, '0')}`;
                             const targetBucket = bucketMap.get(aKey);
@@ -500,6 +499,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
             } catch (err) {
                 console.error("Error fetching amortizations summary", err);
             }
+
+            const cycleProfit = calculateDirectCycleProfit(finalLoans || [], amortRowsList, latestClosing);
+            const cycleYieldPct = totalLent > 0 ? (cycleProfit / totalLent) * 100 : 0;
 
             // Collect todayChargesList and enrich lateLoansList
             const todayChargesArr: any[] = [];
@@ -912,7 +914,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                                 <div className="w-1.5 h-6 bg-[#05A4E8] rounded-full opacity-60 shrink-0"></div>
                                 <div className="flex flex-col leading-tight min-w-0">
                                     <span className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
-                                        {closings.length > 0 ? 'Lucro do ciclo' : 'Juros recebidos'}
+                                        {closings.length > 0 ? 'Lucro do ciclo' : 'Lucro do mês'}
                                     </span>
                                     <span className="text-[10px] text-gray-400 font-medium mt-0.5 tabular-nums">
                                         {summary.cycleYieldPct.toFixed(1)}% s/ capital

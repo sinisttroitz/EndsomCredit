@@ -277,3 +277,124 @@ export const isLoanEligibleForRenegotiation = (loan: Loan, fines: InstallmentFin
 
     return lastDateZero < todayZero;
 };
+
+export interface CycleClosingLike {
+    closing_date?: string | null;
+    cumulative_profit?: number | null;
+    cycle_profit?: number | null;
+    reference_month?: string | null;
+}
+
+export interface CycleAmortizationLike {
+    loan_id?: string | null;
+    amount_paid?: number | null;
+    interest_paid?: number | null;
+    fine_paid?: number | null;
+    new_balance?: number | null;
+    created_at?: string | null;
+}
+
+/**
+ * Calcula o lucro direto que entrou no ciclo atual (após a data do último fechamento,
+ * ou a partir do dia 1º do mês corrente quando ainda não há fechamento).
+ * - Aluguel e Mensal 1x: soma o interest_paid das movimentações dentro do período.
+ * - Parcelados (Diária, Semanal, Quinzenal, Mensal 2+x): soma o lucro realizado total
+ *   do contrato quando a quitação ocorreu dentro do período.
+ */
+export const calculateDirectCycleProfit = (
+    loans: Loan[],
+    amortizations: CycleAmortizationLike[],
+    latestClosing?: CycleClosingLike | null,
+    endDateMs?: number
+): number => {
+    const now = new Date();
+    const monthStartMs = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+    const hasClosingDate = Boolean(latestClosing?.closing_date);
+    const cycleStartMs = hasClosingDate
+        ? new Date(latestClosing!.closing_date!).getTime()
+        : monthStartMs;
+
+    const isInCycle = (ts: number) => {
+        if (!ts || isNaN(ts)) return false;
+        const afterStart = hasClosingDate ? ts > cycleStartMs : ts >= cycleStartMs;
+        if (!afterStart) return false;
+        return endDateMs !== undefined ? ts <= endDateMs : true;
+    };
+
+    const amortsByLoan = new Map<string, CycleAmortizationLike[]>();
+    amortizations.forEach(a => {
+        if (!a?.loan_id) return;
+        const list = amortsByLoan.get(a.loan_id) || [];
+        list.push(a);
+        amortsByLoan.set(a.loan_id, list);
+    });
+
+    let cycleProfit = 0;
+
+    loans.forEach((loan) => {
+        const cap = Number(loan.amount) || 0;
+        const bal = Number(loan.balance) || 0;
+        const instVal = Number(loan.installment_value) || 0;
+        const instCount = Number(loan.installments) || 1;
+        const isAluguel = loan.frequency === 'Aluguel';
+        const isRotatingLoan = isAluguel || (loan.frequency === 'Mensal' && instCount <= 1);
+        const totalDebt = isAluguel ? cap : (instVal * instCount);
+        const renewalsInt = Number(loan.total_interest_paid) || 0;
+
+        let loanReceived = 0;
+        if (loan.amount_paid !== undefined && loan.amount_paid !== null) {
+            loanReceived = Number(loan.amount_paid);
+        } else {
+            if (totalDebt > 0) {
+                loanReceived = Math.max(0, totalDebt - bal);
+            } else {
+                loanReceived = Math.max(0, cap - bal);
+            }
+            loanReceived += renewalsInt;
+        }
+
+        const loanAmorts = (amortsByLoan.get(loan.id) || [])
+            .filter(a => a.created_at)
+            .sort((a, b) => new Date(a.created_at!).getTime() - new Date(b.created_at!).getTime());
+
+        if (isRotatingLoan) {
+            let interestInCycle = 0;
+            loanAmorts.forEach(a => {
+                const intVal = Number(a.interest_paid) || 0;
+                const ts = a.created_at ? new Date(a.created_at).getTime() : 0;
+                if (isInCycle(ts) && intVal > 0) {
+                    interestInCycle += intVal;
+                }
+            });
+
+            // Fallback apenas quando o contrato rotativo foi quitado sem histórico em loan_amortizations
+            if (loanAmorts.length === 0 && loan.status === 'paid') {
+                const exceededCapital = Math.max(0, loanReceived - cap);
+                const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
+                const realizedProfit = renewalsInt + currentExceededProfit;
+                const updatedAtMs = (loan as any).updated_at ? new Date((loan as any).updated_at).getTime() : 0;
+                if (isInCycle(updatedAtMs)) {
+                    interestInCycle = realizedProfit;
+                }
+            }
+
+            cycleProfit += interestInCycle;
+        } else if (loan.status === 'paid') {
+            const exceededCapital = Math.max(0, loanReceived - cap);
+            const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
+            const realizedProfit = renewalsInt + currentExceededProfit;
+            if (realizedProfit <= 0) return;
+
+            const payoffRow = [...loanAmorts].reverse().find(a => Number(a.new_balance) <= 0.01) || loanAmorts[loanAmorts.length - 1];
+            const payoffTs = payoffRow?.created_at
+                ? new Date(payoffRow.created_at).getTime()
+                : ((loan as any).updated_at ? new Date((loan as any).updated_at).getTime() : 0);
+
+            if (isInCycle(payoffTs)) {
+                cycleProfit += realizedProfit;
+            }
+        }
+    });
+
+    return cycleProfit;
+};
