@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Search, Plus, Minus, Check, AlertTriangle, DollarSign, TrendingUp, Layers } from 'lucide-react';
+import { ArrowLeft, Search, Plus, Minus, Check, AlertTriangle, DollarSign, TrendingUp, Layers, Copy, Share2, Image as ImageIcon } from 'lucide-react';
+import html2canvas from 'html2canvas';
 import { supabase } from '../supabaseClient';
 import { Client } from '../types';
 import { isNationalHoliday } from '../utils/loanUtils';
 import { matchesClientSearch } from '../utils/searchUtils';
+import { openWhatsApp } from '../utils/whatsappUtils';
 import { DatePicker } from '../components/DatePicker';
 
 interface NewLoanProps {
@@ -102,6 +104,10 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
   const [selectedClientName, setSelectedClientName] = useState('');
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [previewCopied, setPreviewCopied] = useState(false);
+  const [sharingPreviewImage, setSharingPreviewImage] = useState(false);
+  const desktopPreviewRef = useRef<HTMLDivElement>(null);
+  const mobilePreviewRef = useRef<HTMLDivElement>(null);
 
   const [alertModal, setAlertModal] = useState<{
     open: boolean;
@@ -169,6 +175,130 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
   const totalInterest = isAluguel ? 0 : principal * (rate / 100);
   const totalAmount = isAluguel ? principal : principal + totalInterest;
   const monthlyPayment = isAluguel ? dailyFee : (installments > 0 ? totalAmount / installments : 0);
+
+  const effectiveDueDate = (frequency === 'Diária' || frequency === 'Aluguel')
+    ? adjustDateForSkippedDays(dueDate, skipSaturday, skipSunday, skipHolidays)
+    : dueDate;
+
+  const formatBRL = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const buildSimulationText = () => {
+    const [dy, dm, dd] = (effectiveDueDate || '').split('-');
+    const dueFormatted = dy && dm && dd ? `${dd}/${dm}/${dy}` : effectiveDueDate;
+    const lines: string[] = ['*Simulação de Empréstimo*'];
+    if (selectedClientName) {
+      lines.push(`Cliente: *${selectedClientName}*`);
+    }
+    lines.push('');
+    lines.push(`• *Valor:* R$ ${formatBRL(principal)}`);
+    if (isAluguel) {
+      lines.push(`• *Modalidade:* Aluguel (Diária)`);
+      lines.push(`• *Diária:* R$ ${formatBRL(dailyFee)} / dia`);
+      if (dueFormatted) lines.push(`• *Início:* ${dueFormatted}`);
+    } else {
+      lines.push(`• *Modalidade:* ${frequency}`);
+      lines.push(`• *Parcelas:* ${installments}x de R$ ${formatBRL(monthlyPayment)}`);
+      if (dueFormatted) lines.push(`• *1º vencimento:* ${dueFormatted}`);
+      lines.push(`• *Total a pagar:* R$ ${formatBRL(totalAmount)}`);
+    }
+    return lines.join('\n');
+  };
+
+  const handleCopySimulation = async () => {
+    try {
+      await navigator.clipboard.writeText(buildSimulationText());
+      setPreviewCopied(true);
+      setTimeout(() => setPreviewCopied(false), 2000);
+    } catch {
+      setAlertModal({
+        open: true,
+        title: 'Erro',
+        message: 'Não foi possível copiar a simulação.'
+      });
+    }
+  };
+
+  const handleWhatsAppSimulation = () => {
+    const text = buildSimulationText();
+    const selectedClient = clientId ? allClients.find(c => c.id === clientId) : null;
+    if (selectedClient?.phone) {
+      openWhatsApp(selectedClient.phone, text);
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleShareSimulationImage = async (targetRef: React.RefObject<HTMLDivElement | null>) => {
+    if (!targetRef.current || sharingPreviewImage) return;
+    setSharingPreviewImage(true);
+    try {
+      const canvas = await html2canvas(targetRef.current, {
+        scale: 2,
+        backgroundColor: '#FFFFFF',
+        useCORS: true,
+      });
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('Falha ao gerar imagem');
+
+      const file = new File([blob], 'simulacao-emprestimo.png', { type: 'image/png' });
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'Prévia do Contrato',
+        });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'simulacao-emprestimo.png';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        setAlertModal({
+          open: true,
+          title: 'Erro',
+          message: 'Não foi possível gerar a imagem da prévia.'
+        });
+      }
+    } finally {
+      setSharingPreviewImage(false);
+    }
+  };
+
+  const renderPreviewShareActions = (targetRef: React.RefObject<HTMLDivElement | null>) => (
+    <div className="grid grid-cols-3 gap-2 mt-3">
+      <button
+        type="button"
+        onClick={handleWhatsAppSimulation}
+        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors active:scale-[0.98] cursor-pointer"
+      >
+        <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>WhatsApp</span>
+      </button>
+      <button
+        type="button"
+        onClick={handleCopySimulation}
+        className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-colors active:scale-[0.98] cursor-pointer ${previewCopied
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+          : 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
+          }`}
+      >
+        {previewCopied ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
+        <span>{previewCopied ? 'Copiado!' : 'Copiar'}</span>
+      </button>
+      <button
+        type="button"
+        disabled={sharingPreviewImage}
+        onClick={() => handleShareSimulationImage(targetRef)}
+        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold transition-colors active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+      >
+        <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>{sharingPreviewImage ? 'Gerando…' : 'Imagem'}</span>
+      </button>
+    </div>
+  );
 
   const handleSave = async () => {
     if (!clientId) {
@@ -455,7 +585,7 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
             <div className="col-span-2">
               <div className="sticky top-28 space-y-6">
                 {/* Contract Preview Card */}
-                <div className="bg-white dark:bg-[#111] rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
+                <div ref={desktopPreviewRef} className="bg-white dark:bg-[#111] rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
                   {/* Header strip */}
                   <div className="bg-gray-900 dark:bg-gray-800 px-6 py-4 flex items-center justify-between">
                     <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Prévia do Contrato</span>
@@ -528,6 +658,7 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
                     </div>
                   </div>
                 </div>
+                {renderPreviewShareActions(desktopPreviewRef)}
               </div>
             </div>
           </div>
@@ -769,7 +900,7 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
           {/* === TICKET / COMPROVANTE === */}
           <section className="relative">
             {/* Ticket body */}
-            <div className="bg-white dark:bg-card-dark rounded-3xl shadow-lg border border-gray-100 dark:border-gray-800 overflow-hidden">
+            <div ref={mobilePreviewRef} className="bg-white dark:bg-card-dark rounded-3xl shadow-lg border border-gray-100 dark:border-gray-800 overflow-hidden">
 
               {/* Ticket header strip */}
               <div className="bg-gray-900 dark:bg-gray-800 px-5 py-3 flex items-center justify-between">
@@ -833,6 +964,7 @@ export const NewLoan: React.FC<NewLoanProps> = ({ onBack, onSuccess, preSelected
                 </div>
               </div>
             </div>
+            {renderPreviewShareActions(mobilePreviewRef)}
           </section>
 
           <div className="pt-4 pb-12">

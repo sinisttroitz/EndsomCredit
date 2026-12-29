@@ -378,9 +378,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     }
                 }
 
-                // Lucro realizado unificado (Parcelados só após quitação; Mensal 1x e Aluguel na renovação/diária)
+                // Lucro realizado unificado (Diária/Semanal/Mensal 2+x só após quitação; Quinzenal proporcional por parcela; Mensal 1x e Aluguel na renovação/diária)
                 const renewalsInt = Number(loan.total_interest_paid) || 0;
                 const isRotatingLoan = isAluguel || (loan.frequency === 'Mensal' && installments <= 1);
+                const isQuinzenalLoan = loan.frequency === 'Quinzenal';
                 const loanFinesValue = loan.status !== 'paid'
                     ? allFines.filter(f => f.loan_id === loan.id).reduce((s, f) => s + (Number(f.fine_value) || 0), 0)
                     : 0;
@@ -397,6 +398,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
                     const principalAlreadyPaid = Math.max(0, loanReceived - renewalsInt);
                     const remainingPrincipal = Math.max(0, amount - principalAlreadyPaid);
                     totalInterestPending += Math.max(0, (balance + loanFinesValue) - remainingPrincipal);
+                } else if (isQuinzenalLoan) {
+                    const totalContractInterest = Math.max(0, totalDebt - amount);
+                    const basePaid = Math.max(0, loanReceived - renewalsInt);
+                    const proportionalInt = totalDebt > 0 ? Math.min(totalContractInterest, basePaid * (totalContractInterest / totalDebt)) : 0;
+                    currentLoanInt = renewalsInt + proportionalInt;
+                    interestFromRenewals += renewalsInt;
+                    totalInterestPending += Math.max(0, (loanReceived + balance + loanFinesValue) - amount - currentLoanInt);
                 } else {
                     currentLoanInt = 0;
                     totalInterestPending += Math.max(0, (loanReceived + balance + loanFinesValue) - amount);
@@ -473,7 +481,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onClientSelect, onLoanSele
 
                 const { data: amortRows } = await supabase
                     .from('loan_amortizations')
-                    .select('loan_id, amount_paid, interest_paid, new_balance, created_at')
+                    .select('loan_id, amount_paid, principal_paid, interest_paid, new_balance, created_at')
                     .order('created_at', { ascending: true });
 
                 if (amortRows) {

@@ -5,7 +5,7 @@ import { openWhatsApp } from '../utils/whatsappUtils';
 import { createPortalLink } from '../utils/portalUtils';
 import { supabase } from '../supabaseClient';
 import { Loan, Installment, InstallmentFine } from '../types';
-import { generateInstallments, isLoanEligibleForRenegotiation } from '../utils/loanUtils';
+import { generateInstallments, isLoanEligibleForRenegotiation, splitQuinzenalInstallmentAmount } from '../utils/loanUtils';
 import { processRecurringInterest } from '../utils/interestUtils';
 import { Amortization } from './Amortization';
 import { ReceiptModal } from '../components/ReceiptModal';
@@ -64,6 +64,16 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
     const [reverseTargetInst, setReverseTargetInst] = useState<Installment | null>(null);
     const [reversePassword, setReversePassword] = useState('');
     const [reverseError, setReverseError] = useState<string | null>(null);
+    const [quinzenalRenewConfirm, setQuinzenalRenewConfirm] = useState<{
+        interestToPay: number;
+        totalFines: number;
+        unpaidCount: number;
+        paidCount: number;
+        newDueDateISO: string;
+        nextDueLabel: string;
+        shiftLabel: string;
+        remainingBalance: number;
+    } | null>(null);
     const [showChargeOptionsModal, setShowChargeOptionsModal] = useState(false);
     const [showPixModal, setShowPixModal] = useState(false);
     const [showPixTypeSelectionModal, setShowPixTypeSelectionModal] = useState(false);
@@ -378,6 +388,11 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                 }
             } else {
                 const baseToRestore = Number(inst.originalValue) || Number(loan.installment_value) || (Number(loan.amount) / (loan.installments || 1));
+                const isQuinzenalInstallment = loan.frequency === 'Quinzenal' && (loan.installments || 1) > 1;
+                const { principalPaid: expectedPrincipalShare, interestPaid: expectedInterestShare } = isQuinzenalInstallment
+                    ? splitQuinzenalInstallmentAmount(loan, baseToRestore)
+                    : { principalPaid: baseToRestore, interestPaid: 0 };
+
                 const matchingAmort = amortizationsList.find(a => Number(a.principal_paid) > 0);
 
                 let extraInterestToReverse = 0;
@@ -385,10 +400,13 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                     const amortPrincipal = Number(matchingAmort.principal_paid) || 0;
                     const amortInterest = Number(matchingAmort.interest_paid) || 0;
                     const amortTotal = Number(matchingAmort.amount_paid) || 0;
+                    const isLegacyQuinzenal = isQuinzenalInstallment && amortInterest <= 0.01 && amortPrincipal >= baseToRestore - 0.5;
+                    const principalUnit = isLegacyQuinzenal ? baseToRestore : expectedPrincipalShare;
+                    const interestUnit = isLegacyQuinzenal ? 0 : expectedInterestShare;
 
-                    if (amortPrincipal <= baseToRestore + 0.5) {
-                        extraInterestToReverse = Math.max(0, amortInterest);
-                        if (Math.abs(amortTotal - (amortPrincipal + extraInterestToReverse)) <= 0.5) {
+                    if (amortPrincipal <= principalUnit + 0.5) {
+                        extraInterestToReverse = Math.max(0, amortInterest - interestUnit);
+                        if (Math.abs(amortTotal - (amortPrincipal + amortInterest)) <= 0.5) {
                             await supabase.from('loan_amortizations').delete().eq('id', matchingAmort.id);
                         } else {
                             await supabase
@@ -396,19 +414,20 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                                 .update({
                                     principal_paid: 0,
                                     interest_paid: 0,
-                                    amount_paid: Math.max(0, amortTotal - amortPrincipal - extraInterestToReverse),
+                                    amount_paid: Math.max(0, amortTotal - amortPrincipal - amortInterest),
                                     new_balance: Number(matchingAmort.new_balance || 0) + baseToRestore
                                 })
                                 .eq('id', matchingAmort.id);
                         }
                     } else {
-                        const ratio = Math.min(1, baseToRestore / amortPrincipal);
-                        extraInterestToReverse = Number((amortInterest * ratio).toFixed(2));
+                        const ratio = Math.min(1, principalUnit / amortPrincipal);
+                        const reversedInterestPortion = Number((amortInterest * ratio).toFixed(2));
+                        extraInterestToReverse = Math.max(0, reversedInterestPortion - interestUnit);
                         await supabase
                             .from('loan_amortizations')
                             .update({
-                                principal_paid: Math.max(0, amortPrincipal - baseToRestore),
-                                interest_paid: Math.max(0, amortInterest - extraInterestToReverse),
+                                principal_paid: Math.max(0, amortPrincipal - principalUnit),
+                                interest_paid: Math.max(0, amortInterest - reversedInterestPortion),
                                 amount_paid: Math.max(0, amortTotal - baseToRestore - extraInterestToReverse),
                                 new_balance: Number(matchingAmort.new_balance || 0) + baseToRestore
                             })
@@ -539,13 +558,14 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
                     .eq('id', loan.id);
 
                 try {
+                    const split = splitQuinzenalInstallmentAmount(loan, baseValue);
                     await supabase
                         .from('loan_amortizations')
                         .insert({
                             loan_id: loan.id,
                             amount_paid: paidValue,
-                            principal_paid: baseValue,
-                            interest_paid: extraProfit,
+                            principal_paid: split.principalPaid,
+                            interest_paid: split.interestPaid + extraProfit,
                             fine_paid: 0,
                             previous_balance: loan.balance,
                             new_balance: newBalance
@@ -757,13 +777,14 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
             // Insere histórico em loan_amortizations para manter Dashboard e Relatórios em dia
             try {
+                const split = splitQuinzenalInstallmentAmount(loan, baseValueToAbate);
                 await supabase
                     .from('loan_amortizations')
                     .insert({
                         loan_id: loan.id,
                         amount_paid: totalPaidNow,
-                        principal_paid: baseValueToAbate,
-                        interest_paid: extraProfit,
+                        principal_paid: split.principalPaid,
+                        interest_paid: split.interestPaid + extraProfit,
                         fine_paid: 0,
                         previous_balance: loan.balance,
                         new_balance: newBalance
@@ -1012,11 +1033,12 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
             // Record AV in loan_amortizations (including pure credit AVs that didn't close an installment)
             const inputAv = currentConfirm?.enteredAmount ?? currentConfirm?.avInputAmount ?? paidAmount;
             if (inputAv > 0) {
+                const split = splitQuinzenalInstallmentAmount(loan, baseValueToAbate);
                 await supabase.from('loan_amortizations').insert({
                     loan_id: loan.id,
                     amount_paid: inputAv,
-                    principal_paid: baseValueToAbate,
-                    interest_paid: extraProfit,
+                    principal_paid: split.principalPaid,
+                    interest_paid: split.interestPaid + extraProfit,
                     fine_paid: 0,
                     previous_balance: loan.balance,
                     new_balance: newBalance
@@ -1564,13 +1586,14 @@ export const LoanDetails: React.FC<LoanDetailsProps> = ({ loanId, onBack, onNewL
 
             // Insere histórico em loan_amortizations para manter Dashboard e Relatórios em dia
             try {
+                const split = splitQuinzenalInstallmentAmount(loan, installmentBaseValue);
                 await supabase
                     .from('loan_amortizations')
                     .insert({
                         loan_id: loan.id,
                         amount_paid: totalPaidNow,
-                        principal_paid: installmentBaseValue,
-                        interest_paid: extraProfit,
+                        principal_paid: split.principalPaid,
+                        interest_paid: split.interestPaid + extraProfit,
                         fine_paid: firstUnpaid.fine ? firstUnpaid.fine.fine_value : 0,
                         previous_balance: loan.balance,
                         new_balance: newBalance
@@ -3729,7 +3752,74 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                 </div>
                             </button>
 
-                            {/* 2. Informar AV */}
+                            {/* 2. Renovar Juros (somente Quinzenal 2x+) */}
+                            {loan.frequency === 'Quinzenal' && (loan.installments || 1) > 1 && loan.status !== 'paid' && (() => {
+                                const totalInstCount = loan.installments || 1;
+                                const paidInstCount = installmentsList.filter(i => i.status === 'paid').length;
+                                const unpaidInsts = installmentsList.filter(i => i.status !== 'paid');
+                                const unpaidCount = unpaidInsts.length;
+                                const cap = Number(loan.amount) || 0;
+                                const totalDebt = (Number(loan.installment_value) || 0) * totalInstCount;
+                                const totalContractInterest = Math.max(0, totalDebt - cap);
+                                const totalFines = fines.reduce((acc, curr) => acc + (Number(curr.fine_value) || 0), 0);
+                                const interestToPay = Number(((totalContractInterest * (unpaidCount / totalInstCount)) + totalFines).toFixed(2));
+                                const isFullCycle = paidInstCount === 0;
+
+                                return unpaidCount > 0 && interestToPay > 0 ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            let baseDue: Date;
+                                            if (loan.due_date) {
+                                                const [y, m, d] = loan.due_date.split('-').map(Number);
+                                                baseDue = new Date(y, m - 1, d);
+                                            } else {
+                                                baseDue = new Date();
+                                            }
+                                            if (isFullCycle) {
+                                                baseDue.setMonth(baseDue.getMonth() + 1);
+                                            } else {
+                                                baseDue.setDate(baseDue.getDate() + (unpaidCount * 15));
+                                            }
+                                            const yStr = baseDue.getFullYear();
+                                            const mStr = String(baseDue.getMonth() + 1).padStart(2, '0');
+                                            const dStr = String(baseDue.getDate()).padStart(2, '0');
+                                            const newDueDateISO = `${yStr}-${mStr}-${dStr}`;
+
+                                            // Data exibida da próxima parcela em aberto após renovar
+                                            const nextOpenDate = new Date(baseDue);
+                                            nextOpenDate.setDate(nextOpenDate.getDate() + (paidInstCount * 15));
+
+                                            setShowPaymentModal(false);
+                                            setQuinzenalRenewConfirm({
+                                                interestToPay,
+                                                totalFines,
+                                                unpaidCount,
+                                                paidCount: paidInstCount,
+                                                newDueDateISO,
+                                                nextDueLabel: nextOpenDate.toLocaleDateString('pt-BR'),
+                                                shiftLabel: isFullCycle ? '+1 mês (ciclo inteiro)' : `+${unpaidCount * 15} dias (${unpaidCount} ${unpaidCount === 1 ? 'quinzena' : 'quinzenas'})`,
+                                                remainingBalance: Number(loan.balance) || 0,
+                                            });
+                                        }}
+                                        className="w-full flex flex-col rounded-2xl overflow-hidden shadow-sm transition-transform active:scale-[0.98] border border-gray-100 cursor-pointer"
+                                    >
+                                        <div className="w-full bg-gray-100 py-3.5 px-4 flex items-center justify-center gap-2">
+                                            <RefreshCw className="w-4 h-4 text-gray-500" />
+                                            <span className="text-[15px] font-extrabold text-[#111827]">
+                                                Renovar Juros
+                                            </span>
+                                        </div>
+                                        <div className="w-full bg-[#042347] py-2 px-4 flex items-center justify-center text-white">
+                                            <span className="text-lg font-black tabular-nums">
+                                                R$ {interestToPay.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                        </div>
+                                    </button>
+                                ) : null;
+                            })()}
+
+                            {/* 3. Informar AV */}
                             <button
                                 onClick={() => {
                                     setShowPaymentModal(false);
@@ -3755,6 +3845,116 @@ Opção 2: ${opt2Count} parcelas de R$ ${opt2InstValue.toLocaleString('pt-BR', {
                                 className="w-full py-4 text-xs font-bold text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors uppercase tracking-wider mt-2"
                             >
                                 Cancelar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Quinzenal Renewal Confirmation Modal */}
+            {quinzenalRenewConfirm && (
+                <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 overscroll-contain">
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !processing && setQuinzenalRenewConfirm(null)}></div>
+                    <div className="relative bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-gray-100 animate-in fade-in zoom-in duration-200">
+                        <div className="text-center mb-5">
+                            <div className="w-12 h-12 rounded-2xl bg-gray-100 text-gray-800 flex items-center justify-center mx-auto mb-3">
+                                <RefreshCw className="w-5 h-5" />
+                            </div>
+                            <h3 className="text-lg font-bold text-gray-900">Renovar Quinzena</h3>
+                            <p className="text-xs text-gray-500 mt-1">
+                                Receber os juros e empurrar o vencimento ({quinzenalRenewConfirm.shiftLabel}).
+                            </p>
+                        </div>
+
+                        <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4 space-y-2.5 text-sm mb-5 tabular-nums">
+                            <div className="flex justify-between">
+                                <span className="text-gray-500">Juros a pagar agora</span>
+                                <span className="font-bold text-emerald-600">
+                                    R$ {quinzenalRenewConfirm.interestToPay.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-gray-500">Saldo restante</span>
+                                <span className="font-bold text-gray-900">
+                                    R$ {quinzenalRenewConfirm.remainingBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-gray-500">Próximo vencimento</span>
+                                <span className="font-bold text-gray-900">{quinzenalRenewConfirm.nextDueLabel}</span>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <button
+                                type="button"
+                                disabled={processing}
+                                onClick={() => setQuinzenalRenewConfirm(null)}
+                                className="py-3 rounded-xl font-bold text-sm bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors disabled:opacity-60"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                disabled={processing}
+                                onClick={async () => {
+                                    if (!loan || !quinzenalRenewConfirm) return;
+                                    setProcessing(true);
+                                    try {
+                                        const { interestToPay, totalFines, newDueDateISO } = quinzenalRenewConfirm;
+                                        const currentTotalInterestPaid = Number(loan.total_interest_paid) || 0;
+                                        const totalDebt = (Number(loan.installment_value) || 0) * (loan.installments || 1);
+                                        const currentAmountPaid = loan.amount_paid !== undefined && loan.amount_paid !== null
+                                            ? Number(loan.amount_paid)
+                                            : Math.max(0, totalDebt - Number(loan.balance)) + currentTotalInterestPaid;
+
+                                        const { error } = await supabase
+                                            .from('loans')
+                                            .update({
+                                                due_date: newDueDateISO,
+                                                status: 'active',
+                                                total_interest_paid: currentTotalInterestPaid + interestToPay,
+                                                amount_paid: currentAmountPaid + interestToPay
+                                            })
+                                            .eq('id', loan.id);
+
+                                        if (error) throw error;
+
+                                        await supabase.from('loan_amortizations').insert({
+                                            loan_id: loan.id,
+                                            amount_paid: interestToPay,
+                                            principal_paid: 0,
+                                            interest_paid: interestToPay,
+                                            fine_paid: totalFines,
+                                            previous_balance: loan.balance,
+                                            new_balance: loan.balance
+                                        });
+
+                                        if (totalFines > 0) {
+                                            await supabase.from('installment_fines').delete().eq('loan_id', loan.id);
+                                        }
+
+                                        setQuinzenalRenewConfirm(null);
+                                        await fetchLoanData(true);
+                                        setAlertModal({
+                                            open: true,
+                                            title: 'Quinzena Renovada',
+                                            message: `Juros de R$ ${interestToPay.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} registrados e vencimento atualizado para ${quinzenalRenewConfirm.nextDueLabel}.`
+                                        });
+                                    } catch (err) {
+                                        console.error('Erro ao renovar quinzena:', err);
+                                        setAlertModal({
+                                            open: true,
+                                            title: 'Erro',
+                                            message: 'Não foi possível renovar a quinzena.'
+                                        });
+                                    } finally {
+                                        setProcessing(false);
+                                    }
+                                }}
+                                className="py-3 rounded-xl font-bold text-sm bg-[#042347] hover:bg-[#062d5b] text-white transition-colors disabled:opacity-60"
+                            >
+                                {processing ? 'Renovando…' : 'Confirmar'}
                             </button>
                         </div>
                     </div>

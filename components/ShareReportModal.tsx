@@ -117,6 +117,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             const instVal = Number(loan.installment_value) || 0;
             const instCount = Number(loan.installments) || 1;
             const isAluguel = loan.frequency === 'Aluguel';
+            const isQuinzenal = loan.frequency === 'Quinzenal';
             const isRotatingLoan = isAluguel || (loan.frequency === 'Mensal' && instCount <= 1);
             const totalDebt = isAluguel ? cap : (instVal * instCount);
             const renewalsInt = Number(loan.total_interest_paid) || 0;
@@ -135,8 +136,16 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                 return;
             }
 
+            let currentLoanInt = 0;
             if (isRotatingLoan) {
-                globalTotalInterestReceived += renewalsInt;
+                currentLoanInt = renewalsInt;
+                globalTotalInterestReceived += currentLoanInt;
+            } else if (isQuinzenal) {
+                const totalContractInterest = Math.max(0, totalDebt - cap);
+                const basePaid = Math.max(0, loanReceived - renewalsInt);
+                const proportionalInt = totalDebt > 0 ? Math.min(totalContractInterest, basePaid * (totalContractInterest / totalDebt)) : 0;
+                currentLoanInt = renewalsInt + proportionalInt;
+                globalTotalInterestReceived += currentLoanInt;
             }
 
             const loanFines = loan.installment_fines || [];
@@ -150,6 +159,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                 const principalAlreadyPaid = Math.max(0, loanReceived - renewalsInt);
                 const remainingPrincipal = Math.max(0, cap - principalAlreadyPaid);
                 totalExpectedInterest += Math.max(0, (bal + loanFinesValue) - remainingPrincipal);
+            } else if (isQuinzenal) {
+                totalExpectedInterest += Math.max(0, (loanReceived + bal + loanFinesValue) - cap - currentLoanInt);
             } else {
                 totalExpectedInterest += Math.max(0, (loanReceived + bal + loanFinesValue) - cap);
             }

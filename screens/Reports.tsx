@@ -204,6 +204,7 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
         const instVal = Number(loan.installment_value) || 0;
         const instCount = Number(loan.installments) || 1;
         const isAluguel = loan.frequency === 'Aluguel';
+        const isQuinzenal = loan.frequency === 'Quinzenal';
         const isRotatingLoan = isAluguel || (loan.frequency === 'Mensal' && instCount <= 1);
         const totalDebt = isAluguel ? cap : (instVal * instCount);
         const renewalsInt = Number(loan.total_interest_paid) || 0;
@@ -237,6 +238,12 @@ export const Reports: React.FC<ReportsProps> = ({ onBack, onLoanSelect }) => {
             const principalAlreadyPaid = Math.max(0, loanReceived - renewalsInt);
             const remainingPrincipal = Math.max(0, cap - principalAlreadyPaid);
             pendingProfit = Math.max(0, (bal + loanFinesValue) - remainingPrincipal);
+        } else if (isQuinzenal) {
+            const totalContractInterest = Math.max(0, totalDebt - cap);
+            const basePaid = Math.max(0, loanReceived - renewalsInt);
+            const proportionalInt = totalDebt > 0 ? Math.min(totalContractInterest, basePaid * (totalContractInterest / totalDebt)) : 0;
+            realizedProfit = renewalsInt + proportionalInt;
+            pendingProfit = Math.max(0, (loanReceived + bal + loanFinesValue) - cap - realizedProfit);
         } else {
             // Parcelados ativos: lucro só é contabilizado após a quitação total do contrato
             realizedProfit = 0;

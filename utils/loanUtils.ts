@@ -271,10 +271,6 @@ export const isLoanEligibleForRenegotiation = (loan: Loan, fines: InstallmentFin
     const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const lastDateZero = new Date(lastInstallment.date.getFullYear(), lastInstallment.date.getMonth(), lastInstallment.date.getDate());
 
-    if ((loan.installments || 1) > 1) {
-        return lastDateZero <= todayZero;
-    }
-
     return lastDateZero < todayZero;
 };
 
@@ -288,6 +284,7 @@ export interface CycleClosingLike {
 export interface CycleAmortizationLike {
     loan_id?: string | null;
     amount_paid?: number | null;
+    principal_paid?: number | null;
     interest_paid?: number | null;
     fine_paid?: number | null;
     new_balance?: number | null;
@@ -295,10 +292,34 @@ export interface CycleAmortizationLike {
 }
 
 /**
+ * Calcula a divisão proporcional entre capital e juros contratuais para contratos Quinzenais.
+ */
+export const splitQuinzenalInstallmentAmount = (
+    loan: Loan,
+    baseAmount: number
+): { principalPaid: number; interestPaid: number } => {
+    const cap = Number(loan.amount) || 0;
+    const instVal = Number(loan.installment_value) || 0;
+    const instCount = Number(loan.installments) || 1;
+    const totalDebt = instVal * instCount;
+
+    if (loan.frequency === 'Quinzenal' && totalDebt > cap && cap > 0 && baseAmount > 0) {
+        const interestRatio = Math.max(0, totalDebt - cap) / totalDebt;
+        const interestPaid = Number((baseAmount * interestRatio).toFixed(2));
+        const principalPaid = Number(Math.max(0, baseAmount - interestPaid).toFixed(2));
+        return { principalPaid, interestPaid };
+    }
+
+    return { principalPaid: baseAmount, interestPaid: 0 };
+};
+
+/**
  * Calcula o lucro direto que entrou no ciclo atual (após a data do último fechamento,
  * ou a partir do dia 1º do mês corrente quando ainda não há fechamento).
  * - Aluguel e Mensal 1x: soma o interest_paid das movimentações dentro do período.
- * - Parcelados (Diária, Semanal, Quinzenal, Mensal 2+x): soma o lucro realizado total
+ * - Quinzenal: soma o interest_paid das movimentações (juros proporcionais de cada quinzena
+ *   paga e renovações) dentro do período, com fallback proporcional para baixas legadas.
+ * - Demais parcelados (Diária, Semanal, Mensal 2+x): soma o lucro realizado total
  *   do contrato quando a quitação ocorreu dentro do período.
  */
 export const calculateDirectCycleProfit = (
@@ -337,6 +358,7 @@ export const calculateDirectCycleProfit = (
         const instVal = Number(loan.installment_value) || 0;
         const instCount = Number(loan.installments) || 1;
         const isAluguel = loan.frequency === 'Aluguel';
+        const isQuinzenal = loan.frequency === 'Quinzenal';
         const isRotatingLoan = isAluguel || (loan.frequency === 'Mensal' && instCount <= 1);
         const totalDebt = isAluguel ? cap : (instVal * instCount);
         const renewalsInt = Number(loan.total_interest_paid) || 0;
@@ -368,6 +390,35 @@ export const calculateDirectCycleProfit = (
             });
 
             // Fallback apenas quando o contrato rotativo foi quitado sem histórico em loan_amortizations
+            if (loanAmorts.length === 0 && loan.status === 'paid') {
+                const exceededCapital = Math.max(0, loanReceived - cap);
+                const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
+                const realizedProfit = renewalsInt + currentExceededProfit;
+                const updatedAtMs = (loan as any).updated_at ? new Date((loan as any).updated_at).getTime() : 0;
+                if (isInCycle(updatedAtMs)) {
+                    interestInCycle = realizedProfit;
+                }
+            }
+
+            cycleProfit += interestInCycle;
+        } else if (isQuinzenal) {
+            const totalContractInterest = Math.max(0, totalDebt - cap);
+            const interestRatio = totalDebt > 0 ? totalContractInterest / totalDebt : 0;
+            let interestInCycle = 0;
+
+            loanAmorts.forEach(a => {
+                const ts = a.created_at ? new Date(a.created_at).getTime() : 0;
+                if (!isInCycle(ts)) return;
+                const intVal = Number(a.interest_paid) || 0;
+                const prinVal = Number(a.principal_paid) || 0;
+                if (intVal > 0) {
+                    interestInCycle += intVal;
+                } else if (prinVal > 0 && interestRatio > 0) {
+                    // Compatibilidade com baixas Quinzenais antigas registradas antes da divisão proporcional
+                    interestInCycle += prinVal * interestRatio;
+                }
+            });
+
             if (loanAmorts.length === 0 && loan.status === 'paid') {
                 const exceededCapital = Math.max(0, loanReceived - cap);
                 const currentExceededProfit = Math.max(0, exceededCapital - renewalsInt);
